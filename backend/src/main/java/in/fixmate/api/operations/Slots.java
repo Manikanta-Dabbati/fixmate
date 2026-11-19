@@ -36,6 +36,7 @@ class Slots {
     public List<Map<String,Object>> list(@RequestParam String service,@RequestParam int wheels,@RequestParam double lat,@RequestParam double lon){
         return db.queryForList("""
             SELECT id,starts FROM visit_slot WHERE service=? AND wheels>=? AND starts>now() AND booking IS NULL
+            AND NOT fixmate_technician_busy(technician,starts,NULL::uuid)
             AND 111*sqrt(power(lat-?,2)+power((lon-?)*cos(radians(lat)),2))<=15 ORDER BY starts,
             power(lat-?,2)+power((lon-?)*cos(radians(lat)),2) LIMIT 50
             """,service,wheels,lat,lon,lat,lon);
@@ -44,6 +45,7 @@ class Slots {
         var rows=db.queryForList("""
             UPDATE visit_slot SET booking=? WHERE id=? AND booking IS NULL AND service=? AND wheels>=?
             AND starts>now() AND 111*sqrt(power(lat-?,2)+power((lon-?)*cos(radians(lat)),2))<=15
+            AND NOT fixmate_technician_busy(technician,starts,NULL::uuid)
             RETURNING technician,starts
             """,booking,slot,service,wheels,lat,lon);
         if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.CONFLICT);
