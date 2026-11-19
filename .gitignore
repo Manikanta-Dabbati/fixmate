@@ -9,3 +9,11 @@ target/
 .idea/
 .vscode/
 .DS_Store
+.local-baselines/
+*.pem
+*.key
+*.p12
+*.pfx
+*.dump
+uploads/
+pgdata/

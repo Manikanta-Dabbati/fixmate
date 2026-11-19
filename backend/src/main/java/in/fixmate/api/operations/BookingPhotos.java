@@ -62,8 +62,12 @@ class BookingPhotos {
         var u=members.current(auth);
         var rows=db.query("""
             SELECT p.bytes FROM booking_photo p JOIN booking b ON b.id=p.booking
-            WHERE b.id=? AND (b.customer=? OR b.technician=? OR ?='ADMIN')
-            """,(rs,n)->rs.getBytes(1),id,u.id(),u.id(),u.role());
+            JOIN member viewer ON viewer.id=?
+            WHERE b.id=? AND (
+                b.customer=viewer.id OR viewer.role='ADMIN'
+                OR (viewer.role='TECHNICIAN' AND b.technician=viewer.id)
+            )
+            """,(rs,n)->rs.getBytes(1),u.id(),id);
         if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.IMAGE_PNG).body(rows.get(0));
     }

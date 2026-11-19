@@ -5,6 +5,8 @@ import java.util.UUID;
 import java.util.concurrent.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.*;
@@ -44,6 +46,59 @@ class BookingFlowTest {
         return mvc.perform(post(API+path).with(user(subject)).with(csrf()).contentType("application/json")
             .content(json.writeValueAsBytes(body))).andReturn().getResponse().getStatus();
     }
+    private enum PhotoViewer {
+        CUSTOMER, OTHER_CUSTOMER, ASSIGNED_TECHNICIAN, REMOVED_TECHNICIAN, OTHER_TECHNICIAN, ADMIN
+    }
+
+    private long photoMember(String subject, String role) {
+        return db.queryForObject("""
+            INSERT INTO member(issuer,subject,name,role) VALUES('https://id.test',?,?,?)
+            RETURNING id
+            """, Long.class, subject, subject, role);
+    }
+
+    @ParameterizedTest
+    @EnumSource(PhotoViewer.class)
+    void bookingPhotoAccessUsesCurrentRoleAndAssignment(PhotoViewer viewer) throws Exception {
+        UUID booking = UUID.randomUUID();
+        String customer = "photo-customer-" + booking;
+        String technician = "photo-technician-" + booking;
+        long customerId = photoMember(customer, "CUSTOMER");
+        long technicianId = photoMember(technician, "TECHNICIAN");
+        db.update("""
+            INSERT INTO booking(id,customer,technician,service,wheels,tyre,lat,lon,address,issue,state)
+            VALUES(?,?,?,'AC repair',2,'Unknown',0,0,'Test address','Test issue','COMPLETED')
+            """, booking, customerId, technicianId);
+        byte[] photo = java.util.Base64.getDecoder().decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j6RkAAAAASUVORK5CYII=");
+        db.update("INSERT INTO booking_photo(booking,content_type,bytes) VALUES(?,'image/png',?)", booking, photo);
+
+        String actor = switch (viewer) {
+            case CUSTOMER -> customer;
+            case ASSIGNED_TECHNICIAN, REMOVED_TECHNICIAN -> technician;
+            case OTHER_CUSTOMER -> "other-customer-" + booking;
+            case OTHER_TECHNICIAN -> {
+                String other = "other-tech-" + booking;
+                photoMember(other, "TECHNICIAN");
+                yield other;
+            }
+            case ADMIN -> "owner";
+        };
+        String path = API + "/bookings/" + booking + "/photo";
+        var identity = user(actor);
+        if (viewer == PhotoViewer.REMOVED_TECHNICIAN) {
+            mvc.perform(get(path).with(identity)).andExpect(status().isOk()).andExpect(content().bytes(photo));
+            mvc.perform(delete(API + "/technicians/" + technicianId).with(user("owner")).with(csrf()))
+                .andExpect(status().isOk());
+        }
+        var result = mvc.perform(get(path).with(identity));
+        switch (viewer) {
+            case CUSTOMER, ASSIGNED_TECHNICIAN, ADMIN -> result.andExpect(status().isOk())
+                .andExpect(content().contentType("image/png")).andExpect(content().bytes(photo));
+            default -> result.andExpect(status().isNotFound()).andExpect(content().bytes(new byte[0]));
+        }
+    }
+
     @Test void scheduledVisitReservesOneSlot() throws Exception {
         String technician="slot-"+UUID.randomUUID();
         mvc.perform(get(API+"/dashboard").with(user(technician))).andExpect(status().isOk());
