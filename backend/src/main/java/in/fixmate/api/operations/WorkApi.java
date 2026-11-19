@@ -110,20 +110,43 @@ public class WorkApi {
         switch(a.action){
             case "cancel" -> {require(owner&&List.of("REQUESTED","OFFERED","ASSIGNED","ARRIVED","QUOTED","SCHEDULED").contains(state),HttpStatus.CONFLICT);db.update("UPDATE visit_slot SET booking=NULL WHERE booking=?",id);next="CANCELLED";}
             case "assign" -> {role(u,"ADMIN");require(state.equals("REQUESTED")&&a.technician!=null,HttpStatus.CONFLICT);
+                var preferred=db.queryForObject("SELECT preferred FROM booking WHERE id=?",OffsetDateTime.class,id);
+                var at=preferred==null?OffsetDateTime.now():preferred;
                 require(Boolean.TRUE.equals(db.queryForObject("""
                     SELECT EXISTS(SELECT 1 FROM availability WHERE technician=? AND service=? AND updated_at>now()-interval '30 minutes')
-                    AND NOT fixmate_technician_busy(?,COALESCE((SELECT preferred FROM booking WHERE id=?),now()),?)
-                    """,Boolean.class,a.technician,b.get("service"),a.technician,id,id)),HttpStatus.CONFLICT);
+                    AND NOT fixmate_technician_busy(?,?,?)
+                    """,Boolean.class,a.technician,b.get("service"),a.technician,at,id)),HttpStatus.CONFLICT);
+                if(preferred!=null&&preferred.isAfter(OffsetDateTime.now().plusMinutes(15))){
+                    // A commitment more than a quarter of an hour away belongs on the technician's
+                    // calendar, not in the immediate queue. Reserving a slot of its own keeps the
+                    // scheduled conflict rules, cancellation and rescheduling working, and stops
+                    // `one_active_job` holding the technician until the appointment arrives.
+                    int reserved=db.update("""
+                        UPDATE visit_slot SET booking=? WHERE id=(SELECT id FROM visit_slot
+                          WHERE technician=? AND booking IS NULL AND starts=?)
+                        """,id,a.technician,preferred);
+                    if(reserved==0)reserved=db.update("""
+                        INSERT INTO visit_slot(id,technician,service,starts,wheels,lat,lon,booking)
+                        SELECT ?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM visit_slot s WHERE s.technician=?
+                          AND s.starts>?::timestamptz-interval '1 hour' AND s.starts<?::timestamptz+interval '1 hour')
+                        """,UUID.randomUUID(),a.technician,b.get("service"),preferred,b.get("wheels"),b.get("lat"),b.get("lon"),id,a.technician,preferred,preferred);
+                    require(reserved==1,HttpStatus.CONFLICT);
+                    db.update("UPDATE booking SET technician=?,preferred=?,state='SCHEDULED' WHERE id=?",a.technician,preferred,id);
+                    dispatch.event(id,"SCHEDULED",u.id());return;
+                }
                 db.update("UPDATE booking SET technician=? WHERE id=?",a.technician,id);next="ASSIGNED";}
             case "accept","decline" -> {require(tech&&state.equals("OFFERED")&&Boolean.TRUE.equals(db.queryForObject("SELECT expires>clock_timestamp() FROM booking WHERE id=?",Boolean.class,id)),HttpStatus.CONFLICT);
                 if(a.action.equals("decline")){dispatch.event(id,"DECLINED",u.id());dispatch.offer(id);return;}next="ASSIGNED";}
             case "arrive" -> {
                 require(tech && (state.equals("ASSIGNED") || state.equals("SCHEDULED")),HttpStatus.CONFLICT);
-                if(state.equals("SCHEDULED"))require(Boolean.TRUE.equals(db.queryForObject("""
-                    SELECT preferred<=now()+interval '15 minutes' AND NOT EXISTS(SELECT 1 FROM booking other
-                    WHERE other.technician=? AND other.state IN ('OFFERED','ASSIGNED','ARRIVED','QUOTED','WORKING'))
+                // One timing rule for both states: a booking that carries a future appointment time
+                // cannot be started early, whatever state it was stored in. Immediate assignments
+                // have no preferred time and are unaffected.
+                require(Boolean.TRUE.equals(db.queryForObject("""
+                    SELECT COALESCE(preferred<=now()+interval '15 minutes',true) AND NOT EXISTS(SELECT 1 FROM booking other
+                    WHERE other.technician=? AND other.id<>? AND other.state IN ('OFFERED','ASSIGNED','ARRIVED','QUOTED','WORKING'))
                     FROM booking WHERE id=?
-                    """,Boolean.class,u.id(),id)),HttpStatus.CONFLICT);
+                    """,Boolean.class,u.id(),id,id)),HttpStatus.CONFLICT);
                 next="ARRIVED";}
             case "quote" -> {require(tech&&List.of("ARRIVED","QUOTED","WORKING").contains(state)&&a.amount!=null&&a.note!=null&&!a.note.isBlank(),HttpStatus.CONFLICT);
                 db.update("UPDATE booking SET quote=?,quote_note=? WHERE id=?",a.amount,a.note,id);next="QUOTED";}
