@@ -44,6 +44,7 @@ class Slots {
         var rows=db.queryForList("""
             UPDATE visit_slot SET booking=? WHERE id=? AND booking IS NULL AND service=? AND wheels>=?
             AND starts>now() AND 111*sqrt(power(lat-?,2)+power((lon-?)*cos(radians(lat)),2))<=15
+            AND NOT fixmate_technician_busy(technician,starts,NULL::uuid)
             RETURNING technician,starts
             """,booking,slot,service,wheels,lat,lon);
         if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.CONFLICT);

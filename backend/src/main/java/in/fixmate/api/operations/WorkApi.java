@@ -112,8 +112,8 @@ public class WorkApi {
             case "assign" -> {role(u,"ADMIN");require(state.equals("REQUESTED")&&a.technician!=null,HttpStatus.CONFLICT);
                 require(Boolean.TRUE.equals(db.queryForObject("""
                     SELECT EXISTS(SELECT 1 FROM availability WHERE technician=? AND service=? AND updated_at>now()-interval '30 minutes')
-                    AND NOT EXISTS(SELECT 1 FROM booking WHERE technician=? AND state IN ('OFFERED','ASSIGNED','ARRIVED','QUOTED','WORKING'))
-                    """,Boolean.class,a.technician,b.get("service"),a.technician)),HttpStatus.CONFLICT);
+                    AND NOT fixmate_technician_busy(?,COALESCE((SELECT preferred FROM booking WHERE id=?),now()),?)
+                    """,Boolean.class,a.technician,b.get("service"),a.technician,id,id)),HttpStatus.CONFLICT);
                 db.update("UPDATE booking SET technician=? WHERE id=?",a.technician,id);next="ASSIGNED";}
             case "accept","decline" -> {require(tech&&state.equals("OFFERED")&&Boolean.TRUE.equals(db.queryForObject("SELECT expires>clock_timestamp() FROM booking WHERE id=?",Boolean.class,id)),HttpStatus.CONFLICT);
                 if(a.action.equals("decline")){dispatch.event(id,"DECLINED",u.id());dispatch.offer(id);return;}next="ASSIGNED";}

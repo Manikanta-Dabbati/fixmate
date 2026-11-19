@@ -21,10 +21,7 @@ class Dispatch {
             WHERE a.service=b.service AND a.wheels>=b.wheels AND (a.tube OR b.tyre='Tubeless')
             AND a.updated_at > now()-interval '30 minutes'
             AND NOT(a.technician=ANY(b.attempted))
-            AND NOT EXISTS(SELECT 1 FROM booking v WHERE v.technician=a.technician AND v.state='SCHEDULED'
-              AND v.preferred BETWEEN now()-interval '1 hour' AND now()+interval '1 hour')
-            AND NOT EXISTS(SELECT 1 FROM booking j WHERE j.technician=a.technician
-              AND j.state IN ('OFFERED','ASSIGNED','ARRIVED','QUOTED','WORKING'))
+            AND NOT fixmate_technician_busy(a.technician,now(),b.id)
             AND 111*sqrt(power(a.lat-b.lat,2)+power((a.lon-b.lon)*cos(radians(b.lat)),2))<=15
             ORDER BY power(a.lat-b.lat,2)+power((a.lon-b.lon)*cos(radians(b.lat)),2),
             (SELECT avg(rating) FROM booking WHERE technician=a.technician) DESC NULLS LAST,a.technician LIMIT 1
