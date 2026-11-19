@@ -1,0 +1,5 @@
+You are working on Fixmate V1 in this repository. Read README.md and every relevant file in docs/ before changing code.
+
+Approved scope: Vehicle Services (Roadside Assistance; Repair & Maintenance) and Household Appliance Repairs (AC; TV; Washing Machine). Stack: Java Spring Boot, React + Next.js + TypeScript, PostgreSQL. A booking must be approved by an administrator. Once approved, employee assignment is coordinated manually through WhatsApp. Do not add unrelated service categories, independent-vendor marketplace behavior, fake prices, automated approval, or automatic dispatch.
+
+First inspect the current repository and report what exists, what is incomplete, and a small next implementation step. Preserve all items in docs/OPEN_DECISIONS.md as unresolved unless the owner explicitly decides them. Do not invent booking requirements, account recovery, pricing, cancellation, availability, or status rules. Do not change code in this planning step.

@@ -1,0 +1,21 @@
+{$DOMAIN} {
+    encode gzip zstd
+    header {
+        Strict-Transport-Security "max-age=31536000"
+        X-Content-Type-Options nosniff
+        Referrer-Policy same-origin
+        X-Frame-Options DENY
+        Permissions-Policy "camera=(), microphone=(), geolocation=(self)"
+    }
+    @backend path /api/* /oauth2/* /login/*
+    handle @backend {
+        header Cache-Control "no-store"
+        reverse_proxy api:8080
+    }
+    handle /puncture {
+        redir /workspace?service=Puncture%20assistance
+    }
+    handle {
+        reverse_proxy web:3000
+    }
+}

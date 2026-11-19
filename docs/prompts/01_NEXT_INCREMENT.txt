@@ -1,0 +1,3 @@
+Continue Fixmate V1 from the current repository. Read README.md, docs/V1_SCOPE.md, docs/ARCHITECTURE.md, docs/OPEN_DECISIONS.md, and docs/MILESTONES.md first. Implement only the next approved milestone.
+
+Keep the approved service families and options unchanged. Bookings require administrator approval; employee assignment is manual through WhatsApp. Do not invent unresolved product or security decisions, prices, unrelated categories, automatic dispatch, or automatic approvals. Before adding booking submission or admin actions, ask for the missing decisions listed in docs/OPEN_DECISIONS.md and continue only with work that does not depend on them.

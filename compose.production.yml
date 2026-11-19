@@ -1,0 +1,51 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: fixmate
+      FIXMATE_DB_PASSWORD: ${FIXMATE_DB_PASSWORD:?required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./deploy/init-database.sh:/docker-entrypoint-initdb.d/10-fixmate.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U postgres -d fixmate"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  api:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: production
+      DATABASE_URL: jdbc:postgresql://db:5432/fixmate
+      DATABASE_USERNAME: fixmate_app
+      DATABASE_PASSWORD: ${FIXMATE_DB_PASSWORD:?required}
+      PUBLIC_ORIGIN: https://${DOMAIN:?required}
+      OIDC_ISSUER: ${OIDC_ISSUER:?required}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:?required}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?required}
+      FIXMATE_ADMIN_SUBJECT: ${FIXMATE_ADMIN_SUBJECT:?required}
+  web:
+    build: ./frontend
+    restart: unless-stopped
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [web,api]
+    ports: ["80:80","443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?required}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - caddy_config:/config
+volumes:
+  database:
+  certificates:
+  caddy_config:

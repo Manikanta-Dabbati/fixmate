@@ -1,0 +1,34 @@
+server:
+  port: ${PORT:8080}
+
+spring:
+  flyway:
+    enabled: false
+  application:
+    name: fixmate-api
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/fixmate}
+    username: ${DATABASE_USERNAME:fixmate}
+    password: ${DATABASE_PASSWORD:fixmate_dev_only}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+info:
+  app:
+    name: Fixmate API
+    version: 0.1.0
