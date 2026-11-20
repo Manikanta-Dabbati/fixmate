@@ -13,7 +13,9 @@ type Job={
 type SkillItem={id:number;service:string;wheels:number;tube:boolean;status:string;technician_name?:string;technician_id?:number};
 type Board={
   user:Member;jobs:Job[];members:Member[];services:string[];csrf:string;online:boolean;
-  escalationsCount?:number;delaysCount?:number;unverifiedPaymentsCount?:number;skills?:SkillItem[];pendingSkills?:SkillItem[];
+  escalationsCount?:number;delaysCount?:number;unverifiedPaymentsCount?:number;
+  companyUpiVerified?:boolean;inspectionFeeApproved?:boolean;
+  skills?:SkillItem[];pendingSkills?:SkillItem[];
 };
 type QuoteItemLine = {
   itemType: "DIAGNOSTIC" | "LABOR" | "PARTS";
@@ -38,41 +40,66 @@ type ChatMessage = {
   senderName: string;
   senderRole: string;
   message: string;
+  attachmentId?: number | null;
   attachmentUrl?: string | null;
   createdAt: string;
 };
 type DigitalReceiptData = {
   receiptNumber: string;
   bookingId: string;
-  service: string;
-  issue: string;
-  address: string;
+  date?: string;
   customerName: string;
-  technicianName: string;
-  paymentMethod: string;
-  paymentRef?: string | null;
+  technicianName?: string;
+  service: string;
+  address: string;
+  items: {
+    description: string;
+    item_type?: string;
+    itemType?: string;
+    quantity: number;
+    unit_price?: number;
+    unitPrice?: number;
+    total_price?: number;
+    totalPrice?: number;
+  }[];
+  grossAmount: number;
+  inspectionFeeCredit: number;
   totalAmount: number;
-  inspectionFeeWaived: boolean;
-  paidAt: string;
-  items: QuoteItemLine[];
+  amountPaid: number;
+  balanceDue: number;
+  paymentStatus: "VERIFIED" | "PENDING_VERIFICATION" | "COLLECTED_BY_TECHNICIAN" | "REJECTED" | "UNPAID";
+  paymentMethod?: string;
+  paymentRef?: string | null;
+  companyName: string;
+  companyAddress?: string;
+};
+type ReconPayment = {
+  id: number;
+  booking: string;
+  amount: number;
+  method: string;
+  payment_type: string;
+  status: string;
+  transaction_ref?: string | null;
+  notes?: string | null;
+  rejection_reason?: string | null;
+  recorded_at: string;
+  verified_at?: string | null;
+  collected_by_name: string;
+  verified_by_name?: string | null;
+  service: string;
+  customer_name: string;
 };
 type ReconData = {
-  totalCollected: number;
-  cashCollected: number;
-  upiCollected: number;
-  pendingCashHandover: number;
-  verifiedCashCount: number;
-  unverifiedCashCount: number;
-  recentPayments: {
-    id: number;
-    bookingId: string;
-    amount: number;
-    method: string;
-    status: string;
-    collectorName: string;
-    transactionRef?: string | null;
-    createdAt: string;
-  }[];
+  summary: {
+    totalCollected: number;
+    cashCollected: number;
+    upiCollected: number;
+    pendingCashHandover: number;
+    pendingUpiVerification: number;
+    rejectedPaymentsCount: number;
+  };
+  payments: ReconPayment[];
 };
 type TrackingData = {
   bookingId?: string;
@@ -377,10 +404,12 @@ function TrackingView({jobId}:{jobId:string}){
 function BookingChatView({ jobId, csrf, currentUserName }: { jobId: string; csrf: string; currentUserName?: string }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [msgText, setMsgText] = useState("");
+  const [fileAttachment, setFileAttachment] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
   const [err, setErr] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
   const endRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -409,19 +438,44 @@ function BookingChatView({ jobId, csrf, currentUserName }: { jobId: string; csrf
 
   async function handleSend(e: FormEvent) {
     e.preventDefault();
-    if (!msgText.trim() || sending) return;
+    if ((!msgText.trim() && !fileAttachment) || sending) return;
     setSending(true);
     setErr("");
     try {
+      let attachmentId: number | null = null;
+      if (fileAttachment) {
+        if (fileAttachment.size > 2097152) {
+          throw new Error("File exceeds 2 MB limit.");
+        }
+        const fd = new FormData();
+        fd.append("file", fileAttachment);
+        const upRes = await fetch(`${api}/bookings/${jobId}/messages/attachment`, {
+          method: "POST",
+          headers: { "X-CSRF-TOKEN": csrf },
+          body: fd
+        });
+        if (!upRes.ok) {
+          const errText = await upRes.text().catch(() => "");
+          throw new Error(errText || "Attachment upload failed.");
+        }
+        const upData = await upRes.json();
+        attachmentId = upData.id;
+      }
+
       const res = await fetch(`${api}/bookings/${jobId}/messages`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": csrf },
-        body: JSON.stringify({ message: msgText.trim() })
+        body: JSON.stringify({
+          message: msgText.trim() || (fileAttachment ? "Sent an attachment" : ""),
+          attachmentId
+        })
       });
       if (!res.ok) {
         throw new Error("Could not deliver message.");
       }
       setMsgText("");
+      setFileAttachment(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
       setRefreshKey(k => k + 1);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Failed to send");
@@ -434,13 +488,13 @@ function BookingChatView({ jobId, csrf, currentUserName }: { jobId: string; csrf
     <div className="chat-container">
       <div className="chat-header">
         <strong>💬 Service Chat & Operational Log</strong>
-        <small style={{ color: "#64748b" }}>Live messaging</small>
+        <small style={{ color: "#64748b" }}>Live messaging · Participants only</small>
       </div>
       {err && <p className="notice" style={{ padding: "6px 10px", margin: "4px 0", fontSize: "12px" }}>{err}</p>}
       <div className="chat-messages">
         {messages.length === 0 ? (
           <p style={{ color: "#94a3b8", fontSize: "12px", textAlign: "center", margin: "16px 0" }}>
-            No messages yet. Send a note or question.
+            No messages yet. Send a note or attach photos.
           </p>
         ) : (
           messages.map(m => {
@@ -462,16 +516,30 @@ function BookingChatView({ jobId, csrf, currentUserName }: { jobId: string; csrf
         )}
         <div ref={endRef} />
       </div>
-      <form className="chat-form" onSubmit={handleSend}>
+      <form className="chat-form" onSubmit={handleSend} style={{ display: "flex", gap: "6px", alignItems: "center" }}>
         <input
           value={msgText}
           onChange={e => setMsgText(e.target.value)}
           placeholder="Type a message to customer / technician…"
           maxLength={1000}
           disabled={sending}
+          style={{ flex: 1 }}
         />
-        <button type="submit" disabled={sending || !msgText.trim()} className="primary">
-          {sending ? "Sending…" : "Send"}
+        <label title="Attach image or PDF (max 2 MB)" style={{ margin: 0, cursor: "pointer", fontSize: "11px", display: "flex", alignItems: "center" }}>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,application/pdf"
+            disabled={sending}
+            onChange={e => setFileAttachment(e.target.files?.[0] || null)}
+            style={{ display: "none" }}
+          />
+          <span style={{ padding: "5px 8px", background: fileAttachment ? "#dcfce7" : "#f1f5f9", borderRadius: "4px", border: "1px solid #cbd5e1" }}>
+            {fileAttachment ? "📎 " + fileAttachment.name.slice(0, 10) + "…" : "📎"}
+          </span>
+        </label>
+        <button type="submit" disabled={sending || (!msgText.trim() && !fileAttachment)} className="primary">
+          {sending ? "…" : "Send"}
         </button>
       </form>
     </div>
@@ -663,7 +731,7 @@ function QuoteReviewBanner({
   }, [job.id]);
 
   const latestPending = quotes.find(q => q.status === "PENDING_APPROVAL") || quotes[quotes.length - 1];
-  const inspectionFee = job.inspection_fee || 199;
+  const inspectionFee = job.inspection_fee || 0;
 
   return (
     <div style={{ background: "#fefce8", border: "1px solid #fef08a", borderLeft: "4px solid #ca8a04", borderRadius: "8px", padding: "14px", margin: "10px 0" }}>
@@ -703,7 +771,12 @@ function QuoteReviewBanner({
       )}
 
       <div style={{ background: "#fef9c3", padding: "8px 10px", borderRadius: "6px", fontSize: "12px", color: "#854d0e", marginBottom: "10px" }}>
-        💡 <strong>Transparent Pricing Guarantee:</strong> Approving this quotation waives the <strong>₹{inspectionFee}</strong> physical diagnostic inspection fee. If you decline, only the ₹{inspectionFee} inspection fee applies.
+        💡 <strong>Transparent Pricing Guarantee:</strong>{" "}
+        {inspectionFee > 0 ? (
+          <>Approving this quotation waives the <strong>₹{inspectionFee}</strong> physical diagnostic inspection fee. If you decline, only the ₹{inspectionFee} inspection fee applies.</>
+        ) : (
+          <>Approving this quotation confirms the repair work total. Diagnostic inspection was included at ₹0 diagnostic charge.</>
+        )}
       </div>
 
       <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
@@ -711,7 +784,7 @@ function QuoteReviewBanner({
           Approve Quote (₹{job.quote})
         </button>
         <button disabled={busy} onClick={onDecline} style={{ background: "#fee2e2", color: "#991b1b", border: "1px solid #fecaca" }}>
-          Decline Quote (Pay ₹{inspectionFee} Inspection Fee)
+          Decline Quote{inspectionFee > 0 ? ` (Pay ₹${inspectionFee} Inspection Fee)` : ""}
         </button>
       </div>
     </div>
@@ -730,12 +803,20 @@ function PaymentPanel({
   onPaymentSuccess: () => void;
 }) {
   const [method, setMethod] = useState<"CASH" | "COMPANY_UPI">("COMPANY_UPI");
-  const [upiIntent, setUpiIntent] = useState<{ upiUri: string; pa: string; pn: string; amount: number; tr: string } | null>(null);
+  const [upiIntent, setUpiIntent] = useState<{
+    enabled?: boolean;
+    verified?: boolean;
+    vpa?: string;
+    payeeName?: string;
+    amount?: number;
+    upiUri?: string;
+    message?: string;
+  } | null>(null);
   const [utr, setUtr] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
-  const amountDue = job.quote ?? (job.tyre === "Tube-type" ? job.tube_price : job.price) ?? job.inspection_fee ?? 199;
+  const amountDue = job.quote ?? (job.tyre === "Tube-type" ? job.tube_price : job.price) ?? job.inspection_fee ?? 0;
 
   useEffect(() => {
     let active = true;
@@ -808,48 +889,64 @@ function PaymentPanel({
 
       {method === "COMPANY_UPI" ? (
         <div className="upi-box">
-          <p style={{ fontSize: "13px", margin: "0 0 6px", color: "#166534" }}>
-            <strong>Direct Company Account:</strong> {upiIntent?.pa || "fixmate@icici"} ({upiIntent?.pn || "Fixmate Services"})
-          </p>
-          {upiIntent?.upiUri && (
-            <div style={{ margin: "8px 0" }}>
-              <a
-                href={upiIntent.upiUri}
-                className="primary"
-                style={{ display: "inline-block", padding: "8px 16px", textDecoration: "none", fontSize: "13px" }}
-              >
-                📱 Open in UPI App (GPay / PhonePe / Paytm)
-              </a>
+          {!upiIntent?.enabled ? (
+            <div style={{ background: "#fef3c7", border: "1px solid #fde047", borderRadius: "6px", padding: "10px", color: "#92400e" }}>
+              <p style={{ margin: "0 0 4px", fontSize: "13px", fontWeight: "bold" }}>
+                🔒 Official Company UPI Initiation Disabled
+              </p>
+              <p style={{ margin: 0, fontSize: "12px" }}>
+                Receiving account verification is pending founder setup. Real digital UPI collection is disabled to protect customers from unverified payment channels. Please settle via <strong>Cash at Location</strong>.
+              </p>
             </div>
+          ) : (
+            <>
+              <p style={{ fontSize: "13px", margin: "0 0 6px", color: "#166534" }}>
+                <strong>Verified Fixmate Account:</strong> {upiIntent.vpa} ({upiIntent.payeeName})
+              </p>
+              {upiIntent.upiUri && (
+                <div style={{ margin: "8px 0" }}>
+                  <a
+                    href={upiIntent.upiUri}
+                    className="primary"
+                    style={{ display: "inline-block", padding: "8px 16px", textDecoration: "none", fontSize: "13px" }}
+                  >
+                    📱 Open in UPI App (GPay / PhonePe / Paytm)
+                  </a>
+                </div>
+              )}
+              <div style={{ marginTop: "10px" }}>
+                <label style={{ fontSize: "12px" }}>
+                  12-digit UPI Reference Number / UTR:
+                  <input
+                    value={utr}
+                    onChange={e => setUtr(e.target.value)}
+                    placeholder="e.g. 432109876543"
+                    maxLength={40}
+                    style={{ width: "100%", fontSize: "12px", marginTop: "4px" }}
+                  />
+                </label>
+                <small style={{ display: "block", color: "#64748b", margin: "4px 0 8px", fontSize: "11px" }}>
+                  * Submitting UTR provides payment evidence. Your receipt will remain <strong>PENDING VERIFICATION</strong> until verified against company bank statements.
+                </small>
+                <button
+                  type="button"
+                  disabled={busy || !utr.trim()}
+                  className="primary"
+                  style={{ width: "100%" }}
+                  onClick={() => void handlePayment("COMPANY_UPI")}
+                >
+                  {busy ? "Submitting…" : `Submit UPI Evidence (₹${amountDue})`}
+                </button>
+              </div>
+            </>
           )}
-          <div style={{ marginTop: "10px" }}>
-            <label style={{ fontSize: "12px" }}>
-              12-digit UPI Reference Number / UTR:
-              <input
-                value={utr}
-                onChange={e => setUtr(e.target.value)}
-                placeholder="e.g. 432109876543"
-                maxLength={40}
-                style={{ width: "100%", fontSize: "12px", marginTop: "4px" }}
-              />
-            </label>
-            <button
-              type="button"
-              disabled={busy}
-              className="primary"
-              style={{ marginTop: "8px", width: "100%" }}
-              onClick={() => void handlePayment("COMPANY_UPI")}
-            >
-              {busy ? "Confirming…" : `Confirm UPI Payment of ₹${amountDue}`}
-            </button>
-          </div>
         </div>
       ) : (
         <div className="upi-box">
           <p style={{ fontSize: "13px", margin: "0 0 8px", color: "#1e293b" }}>
             {role === "TECHNICIAN" || role === "ADMIN"
-              ? `Technician collects cash of ₹${amountDue} in person. This cash must be handed over to operations during settlement.`
-              : `Hand ₹${amountDue} cash directly to the technician. The technician will record the cash receipt on their app.`}
+              ? `Technician collects cash of ₹${amountDue} in person. This cash must be handed over to operations for official verification.`
+              : `Hand ₹${amountDue} cash directly to the technician. The technician will record cash collection on their app.`}
           </p>
           {(role === "TECHNICIAN" || role === "ADMIN") && (
             <button
@@ -889,6 +986,22 @@ function DigitalReceiptModal({ jobId, onClose }: { jobId: string; onClose: () =>
     return () => { active = false; };
   }, [jobId]);
 
+  const renderBadge = () => {
+    if (!receipt) return null;
+    switch (receipt.paymentStatus) {
+      case "VERIFIED":
+        return <span className="badge-paid" style={{ background: "#dcfce7", color: "#166534" }}>✓ VERIFIED PAID</span>;
+      case "COLLECTED_BY_TECHNICIAN":
+        return <span className="badge-paid" style={{ background: "#e0f2fe", color: "#0369a1" }}>💵 CASH COLLECTED AT LOCATION (Pending Handover)</span>;
+      case "PENDING_VERIFICATION":
+        return <span className="badge-paid" style={{ background: "#fef3c7", color: "#92400e" }}>⏳ PENDING VERIFICATION</span>;
+      case "REJECTED":
+        return <span className="badge-paid" style={{ background: "#fee2e2", color: "#991b1b" }}>✕ PAYMENT REJECTED</span>;
+      default:
+        return <span className="badge-paid" style={{ background: "#f1f5f9", color: "#475569" }}>UNPAID INVOICE</span>;
+    }
+  };
+
   return (
     <div className="receipt-overlay" onClick={onClose}>
       <div className="receipt-box" onClick={e => e.stopPropagation()}>
@@ -904,10 +1017,10 @@ function DigitalReceiptModal({ jobId, onClose }: { jobId: string; onClose: () =>
             <div className="receipt-header">
               <div>
                 <h3 style={{ margin: 0, fontSize: "20px", color: "#145945" }}>Fixmate ✳</h3>
-                <small style={{ color: "#64748b" }}>Hyderabad Service Receipt</small>
+                <small style={{ color: "#64748b" }}>Hyderabad Service Invoice & Receipt</small>
               </div>
               <div style={{ textAlign: "right" }}>
-                <span className="badge-paid">PAID</span>
+                {renderBadge()}
                 <div style={{ fontSize: "11px", color: "#64748b", marginTop: "4px" }}>
                   Receipt #{receipt.receiptNumber}
                 </div>
@@ -918,11 +1031,11 @@ function DigitalReceiptModal({ jobId, onClose }: { jobId: string; onClose: () =>
 
             <div className="receipt-grid">
               <div><strong>Customer:</strong> {receipt.customerName}</div>
-              <div><strong>Technician:</strong> {receipt.technicianName}</div>
+              <div><strong>Technician:</strong> {receipt.technicianName || "Unassigned"}</div>
               <div><strong>Service:</strong> {receipt.service}</div>
-              <div><strong>Date:</strong> {new Date(receipt.paidAt).toLocaleString()}</div>
-              <div><strong>Payment Method:</strong> {receipt.paymentMethod}</div>
-              <div><strong>Reference:</strong> {receipt.paymentRef || "N/A"}</div>
+              <div><strong>Date:</strong> {receipt.date ? new Date(receipt.date).toLocaleString() : "—"}</div>
+              <div><strong>Payment Method:</strong> {receipt.paymentMethod || "Pending"}</div>
+              <div><strong>Reference / UTR:</strong> {receipt.paymentRef || "N/A"}</div>
             </div>
 
             <p style={{ fontSize: "12px", color: "#64748b" }}>
@@ -944,26 +1057,45 @@ function DigitalReceiptModal({ jobId, onClose }: { jobId: string; onClose: () =>
                   {receipt.items.map((it, idx) => (
                     <tr key={idx}>
                       <td>{it.description}</td>
-                      <td style={{ textTransform: "capitalize" }}>{it.itemType.toLowerCase()}</td>
+                      <td style={{ textTransform: "capitalize" }}>{(it.item_type || it.itemType || "PART").toLowerCase()}</td>
                       <td>{it.quantity}</td>
-                      <td>₹{it.unitPrice}</td>
-                      <td style={{ textAlign: "right", fontWeight: "bold" }}>₹{it.totalPrice}</td>
+                      <td>₹{it.unit_price ?? it.unitPrice}</td>
+                      <td style={{ textAlign: "right", fontWeight: "bold" }}>₹{it.total_price ?? it.totalPrice}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             )}
 
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "14px 0", fontSize: "16px" }}>
-              <strong>Total Paid:</strong>
-              <strong style={{ color: "#166534", fontSize: "18px" }}>₹{receipt.totalAmount}</strong>
+            <div style={{ background: "#f8fafc", padding: "10px 14px", borderRadius: "8px", margin: "14px 0", fontSize: "13px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
+                <span>Gross Service Total:</span>
+                <strong>₹{receipt.grossAmount}</strong>
+              </div>
+              {receipt.inspectionFeeCredit > 0 && (
+                <div style={{ display: "flex", justifyContent: "space-between", color: "#166534", marginBottom: "4px" }}>
+                  <span>Diagnostic Fee Credit (Waived):</span>
+                  <strong>-₹{receipt.inspectionFeeCredit}</strong>
+                </div>
+              )}
+              <div style={{ display: "flex", justifyContent: "space-between", borderTop: "1px solid #e2e8f0", paddingTop: "4px", marginBottom: "4px", fontWeight: "bold" }}>
+                <span>Net Total:</span>
+                <span>₹{receipt.totalAmount}</span>
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", color: "#166534", marginBottom: "4px" }}>
+                <span>Verified Paid:</span>
+                <strong>₹{receipt.amountPaid}</strong>
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", color: receipt.balanceDue > 0 ? "#dc2626" : "#166534", fontWeight: "bold", fontSize: "14px" }}>
+                <span>Balance Due:</span>
+                <span>₹{receipt.balanceDue}</span>
+              </div>
             </div>
 
-            {receipt.inspectionFeeWaived && (
-              <p style={{ fontSize: "11px", color: "#64748b", fontStyle: "italic", margin: "4px 0" }}>
-                * On-site diagnostic inspection fee waived on quotation approval.
-              </p>
-            )}
+            <div style={{ fontSize: "11px", color: "#64748b", margin: "6px 0" }}>
+              <p style={{ margin: "2px 0" }}>Fixmate Technologies Private Limited · Hitech City, Hyderabad, Telangana 500081</p>
+              <p style={{ margin: "2px 0" }}>* Receipts accurately state verification status. UTR submissions remain pending until bank reconciliation.</p>
+            </div>
 
             <div className="receipt-footer">
               <button type="button" onClick={() => window.print()}>
@@ -1013,7 +1145,26 @@ function AdminReconciliationDashboard({ csrf }: { csrf: string }) {
       const res = await fetch(`${api}/admin/payments/${paymentId}/verify`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": csrf },
-        body: JSON.stringify({ notes: "Admin verified cash handover" })
+        body: JSON.stringify({ notes: "Operations verified settlement" })
+      });
+      if (res.ok) {
+        setRefreshKey(k => k + 1);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setVerifyingId(null);
+    }
+  }
+
+  async function rejectPayment(paymentId: number) {
+    const reason = window.prompt("Reason for rejecting payment:", "Payment not reflected in bank statement") || "Rejected by operations";
+    setVerifyingId(paymentId);
+    try {
+      const res = await fetch(`${api}/admin/payments/${paymentId}/reject`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": csrf },
+        body: JSON.stringify({ reason })
       });
       if (res.ok) {
         setRefreshKey(k => k + 1);
@@ -1031,31 +1182,39 @@ function AdminReconciliationDashboard({ csrf }: { csrf: string }) {
   return (
     <div style={{ background: "#ffffff", border: "1px solid #cbd5e1", borderRadius: "10px", padding: "16px", margin: "16px 0" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <h3 style={{ margin: 0, fontSize: "16px" }}>💵 Financial Reconciliation & Cash Settlement</h3>
+        <h3 style={{ margin: 0, fontSize: "16px" }}>💵 Financial Reconciliation & Settlement Audit</h3>
         <button onClick={() => setRefreshKey(k => k + 1)} style={{ fontSize: "12px", padding: "3px 8px" }}>Refresh</button>
       </div>
 
       <div className="recon-summary-grid">
         <div className="recon-stat">
-          <small>Total Revenue</small>
-          <strong>₹{data.totalCollected}</strong>
+          <small>Verified Revenue</small>
+          <strong>₹{data.summary.totalCollected}</strong>
         </div>
         <div className="recon-stat">
-          <small>Cash Collected</small>
-          <strong style={{ color: "#d97706" }}>₹{data.cashCollected}</strong>
+          <small>Verified Cash</small>
+          <strong style={{ color: "#d97706" }}>₹{data.summary.cashCollected}</strong>
         </div>
         <div className="recon-stat">
-          <small>UPI Received</small>
-          <strong style={{ color: "#166534" }}>₹{data.upiCollected}</strong>
+          <small>Verified UPI</small>
+          <strong style={{ color: "#166534" }}>₹{data.summary.upiCollected}</strong>
         </div>
         <div className="recon-stat">
           <small>Cash Pending Handover</small>
-          <strong style={{ color: "#dc2626" }}>₹{data.pendingCashHandover}</strong>
+          <strong style={{ color: "#dc2626" }}>₹{data.summary.pendingCashHandover}</strong>
+        </div>
+        <div className="recon-stat">
+          <small>UPI Pending Verification</small>
+          <strong style={{ color: "#ca8a04" }}>₹{data.summary.pendingUpiVerification}</strong>
+        </div>
+        <div className="recon-stat">
+          <small>Rejected Payments</small>
+          <strong style={{ color: "#64748b" }}>{data.summary.rejectedPaymentsCount}</strong>
         </div>
       </div>
 
-      <h4 style={{ margin: "16px 0 8px", fontSize: "14px" }}>Recent Payment Records</h4>
-      {data.recentPayments.length === 0 ? (
+      <h4 style={{ margin: "16px 0 8px", fontSize: "14px" }}>Payment Records Audit</h4>
+      {data.payments.length === 0 ? (
         <p style={{ fontSize: "12px", color: "#64748b" }}>No payments recorded yet.</p>
       ) : (
         <div style={{ overflowX: "auto" }}>
@@ -1063,6 +1222,8 @@ function AdminReconciliationDashboard({ csrf }: { csrf: string }) {
             <thead>
               <tr style={{ borderBottom: "1px solid #cbd5e1", textAlign: "left" }}>
                 <th style={{ padding: "6px" }}>Booking</th>
+                <th style={{ padding: "6px" }}>Customer</th>
+                <th style={{ padding: "6px" }}>Service</th>
                 <th style={{ padding: "6px" }}>Method</th>
                 <th style={{ padding: "6px" }}>Amount</th>
                 <th style={{ padding: "6px" }}>Collector</th>
@@ -1072,35 +1233,50 @@ function AdminReconciliationDashboard({ csrf }: { csrf: string }) {
               </tr>
             </thead>
             <tbody>
-              {data.recentPayments.map(p => (
+              {data.payments.map(p => (
                 <tr key={p.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
-                  <td style={{ padding: "6px", fontFamily: "monospace" }}>{p.bookingId.slice(0, 8)}…</td>
+                  <td style={{ padding: "6px", fontFamily: "monospace" }}>{p.booking.slice(0, 8)}…</td>
+                  <td style={{ padding: "6px" }}>{p.customer_name}</td>
+                  <td style={{ padding: "6px" }}>{p.service}</td>
                   <td style={{ padding: "6px" }}>{p.method}</td>
                   <td style={{ padding: "6px", fontWeight: "bold" }}>₹{p.amount}</td>
-                  <td style={{ padding: "6px" }}>{p.collectorName}</td>
-                  <td style={{ padding: "6px", fontSize: "11px", color: "#64748b" }}>{p.transactionRef || "—"}</td>
+                  <td style={{ padding: "6px" }}>{p.collected_by_name}</td>
+                  <td style={{ padding: "6px", fontSize: "11px", color: "#64748b" }}>{p.transaction_ref || "—"}</td>
                   <td style={{ padding: "6px" }}>
                     <span style={{
                       padding: "2px 6px",
                       borderRadius: "10px",
                       fontSize: "11px",
-                      background: p.status === "VERIFIED" ? "#dcfce7" : "#fef3c7",
-                      color: p.status === "VERIFIED" ? "#166534" : "#92400e",
+                      background: p.status === "VERIFIED" ? "#dcfce7" : p.status === "REJECTED" ? "#fee2e2" : "#fef3c7",
+                      color: p.status === "VERIFIED" ? "#166534" : p.status === "REJECTED" ? "#991b1b" : "#92400e",
                       fontWeight: "bold"
                     }}>
                       {p.status}
                     </span>
+                    {p.rejection_reason && (
+                      <div style={{ fontSize: "10px", color: "#991b1b" }}>{p.rejection_reason}</div>
+                    )}
                   </td>
                   <td style={{ padding: "6px" }}>
-                    {p.status === "COLLECTED" && p.method === "CASH" && (
-                      <button
-                        type="button"
-                        disabled={verifyingId === p.id}
-                        onClick={() => void verifyPayment(p.id)}
-                        style={{ fontSize: "11px", padding: "3px 8px" }}
-                      >
-                        {verifyingId === p.id ? "Verifying…" : "Verify Handover"}
-                      </button>
+                    {(p.status === "COLLECTED_BY_TECHNICIAN" || p.status === "PENDING_VERIFICATION") && (
+                      <div style={{ display: "flex", gap: "4px" }}>
+                        <button
+                          type="button"
+                          disabled={verifyingId === p.id}
+                          onClick={() => void verifyPayment(p.id)}
+                          style={{ fontSize: "11px", padding: "2px 6px" }}
+                        >
+                          {verifyingId === p.id ? "…" : "Verify"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={verifyingId === p.id}
+                          onClick={() => void rejectPayment(p.id)}
+                          style={{ fontSize: "11px", padding: "2px 6px", background: "#fee2e2", color: "#991b1b", border: "1px solid #fecaca" }}
+                        >
+                          Reject
+                        </button>
+                      </div>
                     )}
                   </td>
                 </tr>
@@ -1280,7 +1456,23 @@ export default function Workspace({initialService}:{initialService:string}){
       <label>What needs fixing?<textarea required name="issue" maxLength={1200}/></label>
       {!roadside&&<label>Preferred visit (optional)<input name="preferred" type="datetime-local"/></label>}
       {!roadside&&role==="CUSTOMER"&&<label><input type="checkbox" name="dispatch" value="true"/> Book now (urgent technician dispatch)</label>}
-      <p>{roadside?("Standard repair including travel · "+[tyre!=="Tube-type"&&("Tubeless ₹"+base),tyre!=="Tubeless"&&("Tube-type ₹"+(base+50))].filter(Boolean).join(" / ")):"Review the technician’s quote before work begins."}</p></>}
+      <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "6px", padding: "8px 12px", margin: "8px 0", fontSize: "12px", color: "#334155" }}>
+        {roadside ? (
+          <>
+            <strong>Transparent Fixed Pricing:</strong> Standard puncture repair including on-site travel:{" "}
+            <strong>{[tyre !== "Tube-type" && `Tubeless ₹${base}`, tyre !== "Tubeless" && `Tube-type ₹${base + 50}`].filter(Boolean).join(" / ")}</strong>. No inspection fee.
+          </>
+        ) : (
+          <>
+            <strong>Pricing Transparency:</strong>{" "}
+            {board?.inspectionFeeApproved ? (
+              <span>On-site diagnostic inspection fee is disclosed upfront and credited toward repair if quotation is approved. Review technician’s quote before work begins.</span>
+            ) : (
+              <span>Diagnostic inspection is currently included at ₹0 diagnostic charge until fee schedule is approved. Review technician’s quote before work begins.</span>
+            )}
+          </>
+        )}
+      </div></>}
       <button className="primary" disabled={busy}>{role==="TECHNICIAN"?"Save availability":"Request technician"}</button>
       {role==="TECHNICIAN"&&board.online&&<button type="button" disabled={busy} onClick={()=>{
         const hasActiveWork=board.jobs.some(j=>["ASSIGNED","SCHEDULED","ENROUTE"].includes(j.state));
@@ -1406,14 +1598,23 @@ export default function Workspace({initialService}:{initialService:string}){
           onPaymentSuccess={()=>void load()}
         />
       )}
-      {j.paid&&(
+      {j.paid ? (
         <div style={{display:"flex",alignItems:"center",gap:"8px",margin:"8px 0"}}>
-          <span className="badge-paid">✓ Paid ({j.payment_method||"Recorded"})</span>
+          <span className="badge-paid" style={{background: "#dcfce7", color: "#166534"}}>✓ Verified Paid ({j.payment_method||"Recorded"})</span>
           <button type="button" onClick={()=>setActiveReceiptJobId(j.id)} style={{fontSize:"12px",padding:"4px 10px"}}>
             🧾 View Digital Receipt
           </button>
         </div>
-      )}
+      ) : j.payment_method ? (
+        <div style={{display:"flex",alignItems:"center",gap:"8px",margin:"8px 0"}}>
+          <span className="badge-paid" style={{background: "#fef3c7", color: "#92400e"}}>
+            {j.payment_method === "COMPANY_UPI" ? "⏳ UPI Evidence Submitted (Pending Bank Verification)" : "💵 Cash Collected at Location (Pending Operations Handover)"}
+          </span>
+          <button type="button" onClick={()=>setActiveReceiptJobId(j.id)} style={{fontSize:"12px",padding:"4px 10px"}}>
+            🧾 View Provisional Receipt
+          </button>
+        </div>
+      ) : null}
       {role==="ADMIN"&&j.state==="REQUESTED"&&<form onSubmit={e=>{e.preventDefault();void act(j,"assign",{technician:Number(new FormData(e.currentTarget).get("tech"))});}}><label>Technician<select required name="tech" defaultValue=""><option value="">Select technician</option>{board.members.filter(m=>m.role==="TECHNICIAN").map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label><button disabled={busy}>Confirm assignment</button></form>}
       {role==="ADMIN"&&j.state==="UNAVAILABLE"&&<button disabled={busy} onClick={()=>send("/admin/bookings/"+j.id+"/redispatch")}>Retry auto-dispatch</button>}
       </article>)}</section></div>}
