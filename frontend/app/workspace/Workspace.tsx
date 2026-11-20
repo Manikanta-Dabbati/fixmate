@@ -3,12 +3,99 @@ import Link from "next/link";
 import {FormEvent,useCallback,useEffect,useRef,useState} from "react";
 
 type Member={id:number;name:string;role:string;subject?:string};
-type Job={has_photo:boolean;paid:boolean;id:string;service:string;state:string;issue:string;address:string;lat:number;lon:number;technician_name:string|null;quote:number|null;quote_note:string|null;rating:number|null;preferred:string|null;price:number|null;tube_price:number|null;tyre:string};
+type Job={
+  has_photo:boolean;paid:boolean;id:string;service:string;state:string;issue:string;address:string;
+  lat:number;lon:number;technician_name:string|null;quote:number|null;quote_note:string|null;
+  rating:number|null;preferred:string|null;price:number|null;tube_price:number|null;tyre:string;
+  departed_at?:string|null;arrived_at?:string|null;delay_alerted?:boolean;cancel_reason?:string|null;
+};
 type SkillItem={id:number;service:string;wheels:number;tube:boolean;status:string;technician_name?:string;technician_id?:number};
-type Board={user:Member;jobs:Job[];members:Member[];services:string[];csrf:string;online:boolean;escalationsCount?:number;skills?:SkillItem[];pendingSkills?:SkillItem[]};
+type Board={
+  user:Member;jobs:Job[];members:Member[];services:string[];csrf:string;online:boolean;
+  escalationsCount?:number;delaysCount?:number;skills?:SkillItem[];pendingSkills?:SkillItem[];
+};
+type TrackingData={
+  id:string;state:string;trackingActive:boolean;lat:number|null;lon:number|null;
+  customerLat:number;customerLon:number;recordedAt:string|null;stale:boolean;
+  distanceMeters:number;etaMinutes:number;etaStatus:string;technicianName:string;
+};
+
 const api="/api/v1/work";
-const labels:Record<string,string>={SCHEDULED:"Slot confirmed",REQUESTED:"Awaiting review",OFFERED:"Finding a technician",ASSIGNED:"Technician assigned",ARRIVED:"Technician arrived",QUOTED:"Quote awaiting approval",WORKING:"Work in progress",COMPLETED:"Completed",CANCELLED:"Cancelled",UNAVAILABLE:"No technician available"};
+const labels:Record<string,string>={
+  SCHEDULED:"Slot confirmed",REQUESTED:"Awaiting review",OFFERED:"Finding a technician",
+  ASSIGNED:"Technician assigned",ENROUTE:"Technician on the way",ARRIVED:"Technician arrived",
+  QUOTED:"Quote awaiting approval",WORKING:"Work in progress",COMPLETED:"Completed",
+  CANCELLED:"Cancelled",UNAVAILABLE:"No technician available"
+};
 const vehicle=["Two-wheeler","Three-wheeler","Four-wheeler"];
+
+function TrackingView({jobId}:{jobId:string}){
+  const [tracking,setTracking]=useState<TrackingData|null>(null);
+  const [trackError,setTrackError]=useState("");
+
+  useEffect(()=>{
+    let active=true;
+    const fetchTracking=async()=>{
+      try{
+        const res=await fetch(api+"/bookings/"+jobId+"/tracking",{cache:"no-store"});
+        if(!res.ok)throw new Error();
+        const data:TrackingData=await res.json();
+        if(active){setTracking(data);setTrackError("");}
+      }catch{
+        if(active)setTrackError("Live tracking temporarily unavailable.");
+      }
+    };
+    void fetchTracking();
+    const interval=setInterval(fetchTracking,8000);
+    return()=>{active=false;clearInterval(interval);};
+  },[jobId]);
+
+  if(trackError)return <p className="notice">{trackError}</p>;
+  if(!tracking)return <p><small>Connecting to technician live GPS…</small></p>;
+  if(!tracking.trackingActive)return <p><small>Tracking not active.</small></p>;
+
+  const distKm=tracking.distanceMeters>=0?(tracking.distanceMeters/1000).toFixed(1):null;
+
+  return (
+    <div className="tracking-card">
+      <div className="tracking-header">
+        <strong>Live Technician Tracking</strong>
+        <span className={`tracking-badge ${tracking.stale?"badge-stale":"badge-live"}`}>
+          {tracking.stale?"Signal weak / location stale":"● Live GPS"}
+        </span>
+      </div>
+      <p>Technician: <strong>{tracking.technicianName||"Assigned technician"}</strong></p>
+      {distKm&&<p>Distance remaining: <strong>{distKm} km</strong></p>}
+      <p>
+        Estimated arrival: <strong>{tracking.etaMinutes>=0?`~${tracking.etaMinutes} mins`:"Calculating…"}</strong>{" "}
+        <small style={{color:"#64736f"}}>(live conditions apply)</small>
+      </p>
+      <div style={{marginTop:"10px",background:"#f0f4f2",padding:"12px",borderRadius:"8px",textAlign:"center"}}>
+        <svg viewBox="0 0 300 70" width="100%" height="70" style={{maxWidth:"320px",display:"inline-block"}}>
+          <line x1="40" y1="35" x2="260" y2="35" stroke="#b2c2bd" strokeWidth="3" strokeDasharray="5,5"/>
+          <circle cx="260" cy="35" r="14" fill="#145945"/>
+          <text x="260" y="39" fill="white" fontSize="11" textAnchor="middle" fontWeight="bold">⚑</text>
+          <text x="260" y="62" fill="#183d32" fontSize="10" textAnchor="middle">Destination</text>
+          {tracking.lat&&tracking.lon?(
+            <g>
+              <circle cx="90" cy="35" r="12" fill={tracking.stale?"#d97706":"#22c55e"}/>
+              <text x="90" y="39" fill="white" fontSize="11" textAnchor="middle">🛵</text>
+              <text x="90" y="62" fill="#183d32" fontSize="10" textAnchor="middle">Technician</text>
+            </g>
+          ):(
+            <text x="140" y="39" fill="#64736f" fontSize="11" textAnchor="middle">Acquiring GPS…</text>
+          )}
+        </svg>
+        <div>
+          <small style={{color:"#71817e"}}>
+            {tracking.recordedAt?`Last ping: ${new Date(tracking.recordedAt).toLocaleTimeString()}`:"Awaiting first GPS ping"}
+          </small>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function Workspace({initialService}:{initialService:string}){
   const [board,setBoard]=useState<Board|null>(null),[login,setLogin]=useState(false),[error,setError]=useState(""),[busy,setBusy]=useState(false);
   const [service,setService]=useState(initialService),[wheels,setWheels]=useState(2),[tyre,setTyre]=useState("Unknown");
@@ -16,6 +103,7 @@ export default function Workspace({initialService}:{initialService:string}){
   const [slots,setSlots]=useState<{id:string;starts:string}[]>([]);
   const slotKey=JSON.stringify([service,wheels,lat,lon]);
   const [loadedKey,setLoadedKey]=useState("");
+
   async function findSlots(){
     try{
       const query=new URLSearchParams({service,wheels:String(wheels),lat,lon});
@@ -24,6 +112,7 @@ export default function Workspace({initialService}:{initialService:string}){
       setSlots(await response.json());setLoadedKey(slotKey);
     }catch{setError("Could not load nearby slots.");}
   }
+
   const requestId=useRef(""), sequence=useRef(0);
   const load=useCallback(async(signal?:AbortSignal)=>{
     const version=++sequence.current;
@@ -34,30 +123,66 @@ export default function Workspace({initialService}:{initialService:string}){
       const data:Board=await res.json();if(version===sequence.current){setBoard(data);setLogin(false);}
     }catch{if(!signal?.aborted)setError("The booking service is unavailable. Please retry.");}
   },[]);
+
   useEffect(()=>{const ac=new AbortController();
     const initial=setTimeout(()=>void load(ac.signal),0);const t=setInterval(()=>void load(ac.signal),6000);return()=>{ac.abort();clearTimeout(initial);clearInterval(t);};},[load]);
+
   useEffect(()=>{
     if(board?.user.role!=="TECHNICIAN"||!board?.online)return;
     const sendHeartbeat=()=>{
       if(!navigator.geolocation)return;
       navigator.geolocation.getCurrentPosition(
-        p=>{void send("/presence/location",{lat:p.coords.latitude,lon:p.coords.longitude});},
+        p=>{
+          void fetch(api+"/presence/location",{
+            method:"POST",
+            headers:{"Content-Type":"application/json","X-CSRF-TOKEN":board.csrf},
+            body:JSON.stringify({lat:p.coords.latitude,lon:p.coords.longitude})
+          });
+        },
         ()=>{},{timeout:10000}
       );
     };
     sendHeartbeat();
     const timer=setInterval(sendHeartbeat,60000);
     return()=>clearInterval(timer);
-  },[board?.user.role,board?.online]);
+  },[board?.user.role,board?.online,board?.csrf]);
+
+  useEffect(()=>{
+    if(board?.user.role!=="TECHNICIAN")return;
+    const enrouteJob=board?.jobs?.find(j=>j.state==="ENROUTE");
+    if(!enrouteJob)return;
+    const sendLocation=()=>{
+      if(!navigator.geolocation)return;
+      navigator.geolocation.getCurrentPosition(
+        p=>{
+          void fetch(api+"/bookings/"+enrouteJob.id+"/location",{
+            method:"POST",
+            headers:{"Content-Type":"application/json","X-CSRF-TOKEN":board.csrf},
+            body:JSON.stringify({lat:p.coords.latitude,lon:p.coords.longitude})
+          });
+        },
+        ()=>{},{timeout:10000,enableHighAccuracy:true}
+      );
+    };
+    sendLocation();
+    const timer=setInterval(sendLocation,20000);
+    return()=>clearInterval(timer);
+  },[board?.user.role,board?.jobs,board?.csrf]);
+
   async function send(path:string,body?:object,method="POST"){
     if(!board||busy)return false;
     setBusy(true);setError("");
-    try{const res=await fetch(api+path,{method,headers:{"Content-Type":"application/json","X-CSRF-TOKEN":board.csrf},body:body?JSON.stringify(body):undefined});
-      if(!res.ok)throw Error(res.status===409?"That booking changed. Check its latest status.":"Could not save. Check your inputs and sign-in.");
+    try{
+      const res=await fetch(api+path,{method,headers:{"Content-Type":"application/json","X-CSRF-TOKEN":board.csrf},body:body?JSON.stringify(body):undefined});
+      if(!res.ok){
+        const errText=await res.text().catch(()=>"");
+        throw Error(errText||(res.status===409?"That booking changed. Check its latest status.":"Could not save. Check your inputs and sign-in."));
+      }
       await load();return true;
     }catch(e){setError(e instanceof Error?e.message:"Connection lost. Retry to confirm.");await load();return false;}
     finally{setBusy(false);}
   }
+
   async function attach(e:FormEvent<HTMLFormElement>,id:string){
     e.preventDefault();if(!board)return;
     const data=new FormData(e.currentTarget);
@@ -71,8 +196,10 @@ export default function Workspace({initialService}:{initialService:string}){
     }catch{setError("Photo upload failed. Try a smaller JPG or PNG.");}
     finally{setBusy(false);}
   }
+
   function locate(){if(!navigator.geolocation){setError("Enter your coordinates manually.");return;}
     navigator.geolocation.getCurrentPosition(p=>{setLat(String(p.coords.latitude));setLon(String(p.coords.longitude));},()=>setError("Location unavailable. Enter your coordinates manually."),{timeout:12000});}
+
   async function submit(e:FormEvent<HTMLFormElement>){
     e.preventDefault();const form=e.currentTarget,f=new FormData(form);
     const common={service,wheels,lat:Number(lat),lon:Number(lon)};
@@ -86,8 +213,10 @@ export default function Workspace({initialService}:{initialService:string}){
       preferred:f.get("preferred")?new Date(String(f.get("preferred"))).toISOString():null,dispatch:isDispatch});
     if(ok){requestId.current="";form.reset();}
   }
+
   const role=board?.user.role,roadside=service==="Puncture assistance",base=50+wheels*50;
   const act=(job:Job,action:string,extra:object={})=>send("/bookings/"+job.id,{action,...extra});
+
   return <main className="site"><nav><Link className="wordmark" href="/">fixmate<span>✳</span></Link>{board&&<button disabled={busy} onClick={()=>send("/logout")}>Sign out</button>}</nav>
     <header className="workhead"><small>{role??"CUSTOMER ACCESS"}</small><h1>{role==="TECHNICIAN"?"Technician desk":role==="ADMIN"?"Operations":"My bookings"}</h1>{board&&<p>{board.user.name}</p>}</header>
     {error&&<p className="notice" role="alert">{error} <button onClick={()=>{setError("");void load();}}>Refresh</button></p>}
@@ -112,7 +241,13 @@ export default function Workspace({initialService}:{initialService:string}){
       {!roadside&&role==="CUSTOMER"&&<label><input type="checkbox" name="dispatch" value="true"/> Book now (urgent technician dispatch)</label>}
       <p>{roadside?("Standard repair including travel · "+[tyre!=="Tube-type"&&("Tubeless ₹"+base),tyre!=="Tubeless"&&("Tube-type ₹"+(base+50))].filter(Boolean).join(" / ")):"Review the technician’s quote before work begins."}</p></>}
       <button className="primary" disabled={busy}>{role==="TECHNICIAN"?"Save availability":"Request technician"}</button>
-      {role==="TECHNICIAN"&&board.online&&<button type="button" disabled={busy} onClick={()=>send("/availability",undefined,"DELETE")}>Go offline</button>}
+      {role==="TECHNICIAN"&&board.online&&<button type="button" disabled={busy} onClick={()=>{
+        const hasActiveWork=board.jobs.some(j=>["ASSIGNED","SCHEDULED","ENROUTE"].includes(j.state));
+        if(hasActiveWork&&!window.confirm("You have active assigned or en-route bookings. Going offline will not cancel your current commitments. Are you sure?")){
+          return;
+        }
+        void send("/availability",undefined,"DELETE");
+      }}>Go offline</button>}
       {role==="TECHNICIAN"&&<section><h3>My qualifications</h3>
         {board.skills&&board.skills.length>0?<p>{board.skills.map(s=><span key={s.id}>{s.service} ({s.wheels}W{s.tube?", Tube":""}) · <strong>{s.status}</strong> </span>)}</p>:<p>No qualifications recorded yet.</p>}
         <div><label>Request skill<select name="skillService" id="skillService">{board.services.map(s=><option key={s}>{s}</option>)}</select></label>
@@ -124,25 +259,69 @@ export default function Workspace({initialService}:{initialService:string}){
         }}>Submit qualification request</button></div>
       </section>}</form>:
       <section className="panel"><h2>Team access</h2>{Boolean(board.escalationsCount&&board.escalationsCount>0)&&<p className="notice">⚠️ {board.escalationsCount} unallocated booking(s) require operational attention.</p>}
+      {Boolean(board.delaysCount&&board.delaysCount>0)&&<p className="notice" style={{borderLeft:"4px solid #dc2626",background:"#fee2e2"}}>⚠️ {board.delaysCount} delayed or at-risk booking(s) require operational attention.</p>}
       {board.pendingSkills&&board.pendingSkills.length>0&&<div><h3>Pending qualification requests</h3>{board.pendingSkills.map(ps=><p key={ps.id}>{ps.technician_name} · {ps.service} ({ps.wheels}W{ps.tube?", Tube":""}) <button disabled={busy} onClick={()=>send("/admin/skills/"+ps.id+"/review",{action:"approve"})}>Approve</button> <button disabled={busy} onClick={()=>send("/admin/skills/"+ps.id+"/review",{action:"reject"})}>Reject</button></p>)}</div>}
       {board.members.filter(m=>m.role!=="ADMIN").map(m=><p key={m.id}>{m.name} · #{m.id} · {m.subject} <button disabled={busy} onClick={()=>send("/technicians/"+m.id,undefined,m.role==="CUSTOMER"?"POST":"DELETE")}>{m.role==="CUSTOMER"?"Make technician":"Remove staff access"}</button></p>)}</section>}
       <section><h2>{role==="TECHNICIAN"?"Assigned work":"Bookings"}</h2>{!board.jobs.length&&<p className="empty">No bookings yet.</p>}
       {board.jobs.map(j=><article className="panel booking" key={j.id}><small>{labels[j.state]}</small><h3>{j.service}</h3><p>{j.issue}</p><p>{j.address} · {j.lat}, {j.lon}</p>
+      {j.delay_alerted&&role==="CUSTOMER"&&(
+        <div className="delay-banner">
+          <strong>⚠️ Delay Notice: Technician running behind schedule</strong>
+          <p>Your service is taking longer than expected to begin. Choose how you would like to proceed:</p>
+          <div className="delay-actions">
+            <button disabled={busy} onClick={()=>act(j,"wait")}>Wait for technician</button>
+            <button disabled={busy} className="primary" onClick={()=>act(j,"replace")}>Find another technician</button>
+            <button disabled={busy} onClick={()=>{
+              const reason=window.prompt("Reason for cancellation:","Technician delayed")||"Technician delayed";
+              void act(j,"cancel",{reason});
+            }}>Cancel booking</button>
+          </div>
+        </div>
+      )}
+      {j.delay_alerted&&role==="ADMIN"&&(
+        <div className="delay-banner">
+          <strong>⚠️ Operational Delay Alert</strong>
+          <p>This booking exceeded operational delay thresholds.</p>
+          <div className="delay-actions">
+            <button disabled={busy} onClick={()=>send("/admin/bookings/"+j.id+"/resolve-delay")}>Resolve delay alert</button>
+            <button disabled={busy} onClick={()=>act(j,"replace")}>Reassign technician</button>
+            <button disabled={busy} onClick={()=>act(j,"cancel",{reason:"Admin cancelled due to operational delay"})}>Cancel booking</button>
+          </div>
+        </div>
+      )}
+      {j.state==="ENROUTE"&&(role==="CUSTOMER"||role==="ADMIN")&&<TrackingView jobId={j.id}/>}
+      {j.departed_at&&<p><small>Departed: {new Date(j.departed_at).toLocaleTimeString()}</small></p>}
+      {j.arrived_at&&<p><small>Arrived: {new Date(j.arrived_at).toLocaleTimeString()}</small></p>}
+      {j.cancel_reason&&<p><small>Cancellation reason: {j.cancel_reason}</small></p>}
       {j.has_photo&&<a href={api+"/bookings/"+j.id+"/photo"} target="_blank" rel="noreferrer">View attached photo</a>}
       {role==="CUSTOMER"&&["REQUESTED","OFFERED","ASSIGNED","SCHEDULED","ARRIVED"].includes(j.state)&&<details><summary>{j.has_photo?"Replace photo":"Attach a photo"}</summary><form onSubmit={e=>attach(e,j.id)}><label>JPG or PNG · up to 2 MB<input required type="file" name="file" accept="image/jpeg,image/png"/></label><button disabled={busy}>Upload photo</button></form></details>}
       {j.preferred&&<p>Preferred visit · {new Date(j.preferred).toLocaleString()}</p>}
       {j.technician_name&&j.state!=="OFFERED"&&<p>Technician · {j.technician_name}</p>}
       {j.price!==null&&<p>Standard · {j.tyre!=="Tube-type"&&"Tubeless ₹"+j.price+" "}{j.tyre!=="Tubeless"&&"Tube-type ₹"+j.tube_price}</p>}
       {j.quote!==null&&<p>Quoted total · ₹{j.quote} · {j.quote_note}</p>}
-            {j.state==="COMPLETED"&&<p>{j.paid?"Payment recorded":"Payment pending"} · ₹{j.quote}</p>}
+      {j.state==="COMPLETED"&&<p>{j.paid?"Payment recorded":"Payment pending"} · ₹{j.quote}</p>}
       {role==="ADMIN"&&j.state==="COMPLETED"&&!j.paid&&<button disabled={busy} onClick={()=>act(j,"paid")}>Record at-location payment</button>}
       {role==="CUSTOMER"&&j.service!=="Puncture assistance"&&["SCHEDULED","ASSIGNED","REQUESTED"].includes(j.state)&&<form onSubmit={e=>{e.preventDefault();const date=new FormData(e.currentTarget).get("visit");void send("/bookings/"+j.id+"/visit",{preferred:new Date(String(date)).toISOString()},"PUT");}}><label>New preferred visit<input required type="datetime-local" name="visit"/></label><button disabled={busy}>Request new time</button></form>}
       {role==="CUSTOMER"&&<>{j.state==="QUOTED"&&<button disabled={busy} onClick={()=>act(j,"approve",{amount:j.quote,note:j.quote_note})}>Approve ₹{j.quote}</button>}
-      {["SCHEDULED","REQUESTED","OFFERED","ASSIGNED","ARRIVED","QUOTED"].includes(j.state)&&<button disabled={busy} onClick={()=>act(j,"cancel")}>Cancel request</button>}
+      {["SCHEDULED","REQUESTED","OFFERED","ASSIGNED","ENROUTE","ARRIVED","QUOTED"].includes(j.state)&&<button disabled={busy} onClick={()=>{
+        const reason=window.prompt("Reason for cancellation (optional):","")||"";
+        void act(j,"cancel",reason?{reason}:{});
+      }}>Cancel request</button>}
       {j.state==="COMPLETED"&&<label>Rating<select disabled={busy||j.rating!==null} value={j.rating??""} onChange={e=>act(j,"rate",{amount:+e.target.value})}><option value="">Rate this repair</option>{[1,2,3,4,5].map(n=><option key={n}>{n}</option>)}</select></label>}</>}
-      {role==="TECHNICIAN"&&<>{(j.state==="OFFERED"?["accept","decline"]:["SCHEDULED","ASSIGNED"].includes(j.state)?["arrive"]:j.state==="WORKING"?["complete"]:[]).map(a=><button key={a} disabled={busy} onClick={()=>act(j,a)}>{a}</button>)}
-      {["ARRIVED","QUOTED","WORKING"].includes(j.state)&&<form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void act(j,"quote",{amount:Number(f.get("amount")),note:f.get("note")});}}>
-      <label>Total price (₹)<input required name="amount" type="number" min="1" max="1000000"/></label><label>Work and parts included<input required maxLength={500} name="note"/></label><button disabled={busy}>Send quote for approval</button></form>}</>}
+      {role==="TECHNICIAN"&&<>
+        {j.state==="OFFERED"&&<>
+          <button disabled={busy} className="primary" onClick={()=>act(j,"accept")}>Accept</button>
+          <button disabled={busy} onClick={()=>act(j,"decline")}>Decline</button>
+        </>}
+        {["SCHEDULED","ASSIGNED"].includes(j.state)&&<>
+          <button disabled={busy} className="primary" onClick={()=>act(j,"enroute")}>On the Way</button>
+          <button disabled={busy} onClick={()=>act(j,"arrive")}>Arrive</button>
+        </>}
+        {j.state==="ENROUTE"&&<button disabled={busy} className="primary" onClick={()=>act(j,"arrive")}>Mark Arrived</button>}
+        {j.state==="WORKING"&&<button disabled={busy} className="primary" onClick={()=>act(j,"complete")}>Complete</button>}
+        {["ARRIVED","QUOTED","WORKING"].includes(j.state)&&<form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void act(j,"quote",{amount:Number(f.get("amount")),note:f.get("note")});}}>
+        <label>Total price (₹)<input required name="amount" type="number" min="1" max="1000000"/></label><label>Work and parts included<input required maxLength={500} name="note"/></label><button disabled={busy}>Send quote for approval</button></form>}
+      </>}
       {role==="ADMIN"&&j.state==="REQUESTED"&&<form onSubmit={e=>{e.preventDefault();void act(j,"assign",{technician:Number(new FormData(e.currentTarget).get("tech"))});}}><label>Technician<select required name="tech" defaultValue=""><option value="">Select technician</option>{board.members.filter(m=>m.role==="TECHNICIAN").map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label><button disabled={busy}>Confirm assignment</button></form>}
       {role==="ADMIN"&&j.state==="UNAVAILABLE"&&<button disabled={busy} onClick={()=>send("/admin/bookings/"+j.id+"/redispatch")}>Retry auto-dispatch</button>}
       </article>)}</section></div>}</main>;
