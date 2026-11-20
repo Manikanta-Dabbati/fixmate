@@ -285,7 +285,15 @@ public class WorkApi {
                 }
                 db.update("UPDATE booking SET technician=? WHERE id=?",a.technician,id);next="ASSIGNED";}
             case "accept","decline" -> {require(tech&&state.equals("OFFERED")&&Boolean.TRUE.equals(db.queryForObject("SELECT expires>clock_timestamp() FROM booking WHERE id=?",Boolean.class,id)),HttpStatus.CONFLICT);
-                if(a.action.equals("decline")){dispatch.event(id,"DECLINED",u.id());dispatch.offer(id);return;}next="ASSIGNED";}
+                if(a.action.equals("decline")){
+                    dispatch.event(id,"DECLINED",u.id());
+                    db.update("UPDATE visit_slot SET booking=NULL WHERE booking=?",id);
+                    dispatch.offer(id);
+                    return;
+                }
+                var preferred=db.queryForObject("SELECT preferred FROM booking WHERE id=?",OffsetDateTime.class,id);
+                next=preferred!=null?"SCHEDULED":"ASSIGNED";
+            }
             case "arrive" -> {
                 require(tech && (state.equals("ASSIGNED") || state.equals("SCHEDULED")),HttpStatus.CONFLICT);
                 // One timing rule for both states: a booking that carries a future appointment time

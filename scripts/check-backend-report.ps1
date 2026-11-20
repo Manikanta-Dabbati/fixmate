@@ -35,6 +35,12 @@ $required = [ordered]@{
         'goingOfflineAdvancesPendingOfferToNextCandidate'
         'authorizationEnforcedOnPresenceEndpoints'
     )
+    'in.fixmate.api.operations.ScheduledAcceptanceTest' = @(
+        'scheduledSlotBookingCreatesOfferWith300sTimeoutAndRequiresAcceptance'
+        'declinedScheduledOfferFreesSlotAndAdvances'
+        'expiredScheduledOfferCannotBeAcceptedAndFreesSlot'
+        'durationAwareCapacityRejectsOverlappingAppointment'
+    )
     'in.fixmate.api.operations.TechnicianCapacityTest' = @(
         'immediateDispatchSkipsTechnicianCommittedToNearbyScheduledVisit'
         'manualAssignmentRejectsTechnicianCommittedToNearbyScheduledVisit'

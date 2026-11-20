@@ -140,6 +140,7 @@ class FutureSchedulingTest {
         UUID slot=publishSlot(tech,"AC repair",starts);
         UUID future=UUID.randomUUID();
         assertEquals(200,action(unique("fs-future-customer"),"/bookings",booking(future,"AC repair",2,slot)));
+        assertEquals(200,action(tech,"/bookings/"+future,Map.of("action","accept")));
         assertEquals("SCHEDULED",state(future));
         assertEquals(techId,db.queryForObject("SELECT technician FROM booking WHERE id=?",Long.class,future));
         assertEquals(starts.toInstant(),db.queryForObject("SELECT preferred FROM booking WHERE id=?",
@@ -154,6 +155,7 @@ class FutureSchedulingTest {
         UUID slot=publishSlot(tech,"AC repair",starts);
         UUID first=UUID.randomUUID();
         assertEquals(200,action(unique("fs-customer-a"),"/bookings",booking(first,"AC repair",2,slot)));
+        assertEquals(200,action(tech,"/bookings/"+first,Map.of("action","accept")));
         assertEquals("SCHEDULED",state(first));
         // Publishing a slot 30 minutes from another is already refused, so the row is created
         // directly to exercise the reservation and trigger capacity guard themselves.

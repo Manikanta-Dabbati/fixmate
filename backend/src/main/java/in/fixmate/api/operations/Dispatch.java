@@ -13,18 +13,31 @@ import org.springframework.transaction.annotation.Transactional;
 @Service @Profile("production") @EnableScheduling
 class Dispatch {
     static final Duration URGENT_OFFER_TIMEOUT = Duration.ofSeconds(120);
+    static final Duration SCHEDULED_OFFER_TIMEOUT = Duration.ofSeconds(300);
 
     final JdbcTemplate db;
     final Duration urgentOfferTimeout;
+    final Duration scheduledOfferTimeout;
 
     @Autowired
-    Dispatch(JdbcTemplate db, @Value("${fixmate.dispatch.urgent-offer-timeout:120s}") Duration urgentOfferTimeout) {
+    Dispatch(JdbcTemplate db,
+             @Value("${fixmate.dispatch.urgent-offer-timeout:120s}") Duration urgentOfferTimeout,
+             @Value("${fixmate.dispatch.scheduled-offer-timeout:300s}") Duration scheduledOfferTimeout) {
         this.db = db;
         this.urgentOfferTimeout = urgentOfferTimeout != null ? urgentOfferTimeout : URGENT_OFFER_TIMEOUT;
+        this.scheduledOfferTimeout = scheduledOfferTimeout != null ? scheduledOfferTimeout : SCHEDULED_OFFER_TIMEOUT;
     }
 
     Dispatch(JdbcTemplate db) {
-        this(db, URGENT_OFFER_TIMEOUT);
+        this(db, URGENT_OFFER_TIMEOUT, SCHEDULED_OFFER_TIMEOUT);
+    }
+
+    public Duration getUrgentOfferTimeout() {
+        return urgentOfferTimeout;
+    }
+
+    public Duration getScheduledOfferTimeout() {
+        return scheduledOfferTimeout;
     }
 
     void lock() { db.execute("SELECT pg_advisory_xact_lock(736220)"); }
@@ -32,6 +45,11 @@ class Dispatch {
         db.update("INSERT INTO booking_event(booking,state,actor) VALUES(?,?,?)",id,state,actor);
     }
     void offer(UUID id) {
+        var bookingRows = db.queryForList("SELECT service, preferred FROM booking WHERE id=?", id);
+        if (bookingRows.isEmpty()) return;
+        boolean isScheduled = bookingRows.get(0).get("preferred") != null;
+        int timeoutSecs = isScheduled ? (int)scheduledOfferTimeout.toSeconds() : (int)urgentOfferTimeout.toSeconds();
+
         var candidates=db.queryForList("""
             SELECT a.technician FROM availability a
             JOIN booking b ON b.id=?
@@ -49,13 +67,16 @@ class Dispatch {
             event(id,"UNAVAILABLE",null);
         } else {
             long tech=candidates.get(0);
-            db.update("UPDATE booking SET state='OFFERED',technician=?,attempted=array_append(attempted,?::bigint),expires=clock_timestamp()+make_interval(secs => ?) WHERE id=?",tech,tech,(int)urgentOfferTimeout.toSeconds(),id);
+            db.update("UPDATE booking SET state='OFFERED',technician=?,attempted=array_append(attempted,?::bigint),expires=clock_timestamp()+make_interval(secs => ?) WHERE id=?",tech,tech,timeoutSecs,id);
             event(id,"OFFERED",null);
         }
     }
     @Scheduled(fixedDelay=5000) @Transactional
     public void expire() {
         lock();
-        for(UUID id:db.queryForList("SELECT id FROM booking WHERE state='OFFERED' AND expires<=clock_timestamp() ORDER BY expires LIMIT 100",UUID.class)) offer(id);
+        for(UUID id:db.queryForList("SELECT id FROM booking WHERE state='OFFERED' AND expires<=clock_timestamp() ORDER BY expires LIMIT 100",UUID.class)) {
+            db.update("UPDATE visit_slot SET booking=NULL WHERE booking=?", id);
+            offer(id);
+        }
     }
 }

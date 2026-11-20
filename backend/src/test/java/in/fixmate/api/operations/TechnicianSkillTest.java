@@ -145,6 +145,8 @@ class TechnicianSkillTest {
             "id", acBooking, "service", "AC repair", "wheels", 4, "tyre", "Unknown",
             "lat", 17.4, "lon", 78.4, "address", "Home", "issue", "AC issue", "slot", slotId
         )));
+        assertEquals("OFFERED", db.queryForObject("SELECT state FROM booking WHERE id=?", String.class, acBooking));
+        assertEquals(200, postAction(tech, "/bookings/" + acBooking, Map.of("action", "accept")));
         assertEquals("SCHEDULED", db.queryForObject("SELECT state FROM booking WHERE id=?", String.class, acBooking));
     }
 

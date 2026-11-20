@@ -54,7 +54,8 @@ class Slots {
             + " RETURNING technician,starts",booking,slot,service,wheels,lat,lon);
         if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.CONFLICT);
         var row=rows.get(0);
-        db.update("UPDATE booking SET state='SCHEDULED',technician=?,preferred=? WHERE id=?",row.get("technician"),row.get("starts"),booking);
-        dispatch.event(booking,"SCHEDULED",null);
+        db.update("UPDATE booking SET state='OFFERED',technician=?,preferred=?,expires=clock_timestamp()+make_interval(secs => ?) WHERE id=?",
+            row.get("technician"),row.get("starts"),(int)dispatch.getScheduledOfferTimeout().toSeconds(),booking);
+        dispatch.event(booking,"OFFERED",null);
     }
 }
