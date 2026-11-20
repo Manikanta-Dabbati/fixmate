@@ -121,10 +121,13 @@ public class WorkApi {
                     // calendar, not in the immediate queue. Reserving a slot of its own keeps the
                     // scheduled conflict rules, cancellation and rescheduling working, and stops
                     // `one_active_job` holding the technician until the appointment arrives.
-                    int reserved=db.update("""
-                        UPDATE visit_slot SET booking=? WHERE id=(SELECT id FROM visit_slot
-                          WHERE technician=? AND booking IS NULL AND starts=?)
-                        """,id,a.technician,preferred);
+                    int reserved=db.update("UPDATE visit_slot SET booking=? WHERE technician=? AND starts=? AND "
+                        + Slots.ELIGIBLE_OPENING + """
+                        AND (service <> 'Vehicle repair' OR EXISTS (
+                            SELECT 1 FROM availability a WHERE a.technician=visit_slot.technician
+                            AND a.service=visit_slot.service AND a.updated_at>now()-interval '30 minutes'
+                            AND a.wheels>=?))
+                        """,id,a.technician,preferred,b.get("service"),b.get("wheels"),b.get("lat"),b.get("lon"),b.get("wheels"));
                     if(reserved==0)reserved=db.update("""
                         INSERT INTO visit_slot(id,technician,service,starts,wheels,lat,lon,booking)
                         SELECT ?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM visit_slot s WHERE s.technician=?
