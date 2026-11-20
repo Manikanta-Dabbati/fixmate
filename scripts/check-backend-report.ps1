@@ -28,6 +28,13 @@ $required = [ordered]@{
         'adminCanSuspendSkillWhileOtherApprovedSkillsRemainUsable'
         'authorizationEnforcedOnSkillManagement'
     )
+    'in.fixmate.api.operations.TechnicianPresenceTest' = @(
+        'technicianCanGoOnlineAndReportLocationHeartbeat'
+        'heartbeatRejectedWhenTechnicianIsOffline'
+        'staleLocationHeartbeatExcludesTechnicianFromImmediateDispatch'
+        'goingOfflineAdvancesPendingOfferToNextCandidate'
+        'authorizationEnforcedOnPresenceEndpoints'
+    )
     'in.fixmate.api.operations.TechnicianCapacityTest' = @(
         'immediateDispatchSkipsTechnicianCommittedToNearbyScheduledVisit'
         'manualAssignmentRejectsTechnicianCommittedToNearbyScheduledVisit'

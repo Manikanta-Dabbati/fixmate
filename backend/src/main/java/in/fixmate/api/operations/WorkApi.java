@@ -25,6 +25,7 @@ public class WorkApi {
     record Action(@NotBlank String action,Long technician,@Min(1) @Max(1000000) Integer amount,@Size(max=500) String note) {}
     record SkillRequest(@NotBlank String service,@Min(2) @Max(4) int wheels,boolean tube) {}
     record SkillReview(@NotBlank String action,@Size(max=500) String note) {}
+    record LocationUpdate(@NotNull @DecimalMin("-90") @DecimalMax("90") Double lat,@NotNull @DecimalMin("-180") @DecimalMax("180") Double lon) {}
     private final Slots slots; private final Members members;
     private final Dispatch dispatch;
     private final JdbcTemplate db;
@@ -172,8 +173,50 @@ public class WorkApi {
             lat=excluded.lat,lon=excluded.lon,updated_at=now()
             """,u.id(),s.service,s.wheels,s.tube,s.lat,s.lon);
     }
-    @DeleteMapping("/availability")
-    public void offline(@AuthenticationPrincipal OidcUser auth){db.update("DELETE FROM availability WHERE technician=?",members.current(auth).id());}
+    @GetMapping("/presence")
+    public Map<String, Object> presence(@AuthenticationPrincipal OidcUser auth) {
+        var u = members.current(auth); role(u, "TECHNICIAN");
+        var rows = db.queryForList("""
+            SELECT service, wheels, tube, lat, lon, updated_at,
+                   (updated_at > now() - interval '30 minutes') AS fresh
+            FROM availability WHERE technician=?
+            """, u.id());
+        if (rows.isEmpty()) return Map.of("online", false, "fresh", false);
+        var row = rows.get(0);
+        return Map.of(
+            "online", true,
+            "fresh", Boolean.TRUE.equals(row.get("fresh")),
+            "service", row.get("service"),
+            "wheels", row.get("wheels"),
+            "tube", row.get("tube"),
+            "lat", row.get("lat"),
+            "lon", row.get("lon"),
+            "updated_at", row.get("updated_at")
+        );
+    }
+
+    @PostMapping("/presence/location") @Transactional
+    public void updateLocation(@AuthenticationPrincipal OidcUser auth, @Valid @RequestBody LocationUpdate loc) {
+        var u = members.current(auth); role(u, "TECHNICIAN");
+        int updated = db.update("""
+            UPDATE availability SET lat=?, lon=?, updated_at=now()
+            WHERE technician=?
+            """, loc.lat(), loc.lon(), u.id());
+        require(updated == 1, HttpStatus.CONFLICT);
+    }
+
+    @DeleteMapping("/availability") @Transactional
+    public void offline(@AuthenticationPrincipal OidcUser auth){
+        var u = members.current(auth); role(u, "TECHNICIAN");
+        dispatch.lock();
+        db.update("DELETE FROM availability WHERE technician=?", u.id());
+        var pendingOffers = db.queryForList("SELECT id FROM booking WHERE technician=? AND state='OFFERED'", UUID.class, u.id());
+        for (UUID bookingId : pendingOffers) {
+            dispatch.event(bookingId, "DECLINED", u.id());
+            db.update("UPDATE visit_slot SET booking=NULL WHERE booking=?", bookingId);
+            dispatch.offer(bookingId);
+        }
+    }
 
     @PostMapping("/bookings") @Transactional
     public UUID book(@AuthenticationPrincipal OidcUser auth,@RequestBody @Valid Request r){
