@@ -43,6 +43,11 @@ $required = [ordered]@{
         'earlyArrivalIsRejected'
         'cancellationAndReschedulingReleaseReservations'
         'futureAssignmentClaimsTechniciansOpenSlotAtThatTime'
+        'manualAssignmentRejectsDifferentPublishedService'
+        'manualAssignmentReusesCompatibleFourWheelOpening'
+        'manualAssignmentRejectsInsufficientPublishedWheelCapacity'
+        'manualAssignmentRejectsInsufficientTechnicianWheelCapacity'
+        'manualAssignmentRejectsPublishedSlotOutsideServiceRadius'
         'concurrentFutureAssignmentsCannotShareTechnicianCapacity'
     )
 }

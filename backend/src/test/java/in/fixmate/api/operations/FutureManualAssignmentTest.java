@@ -73,8 +73,11 @@ class FutureManualAssignmentTest {
         return id;
     }
     private void online(String subject,String service) throws Exception {
+        online(subject,service,4);
+    }
+    private void online(String subject,String service,int wheels) throws Exception {
         mvc.perform(put(API+"/availability").with(user(subject)).with(csrf()).contentType("application/json")
-            .content(json.writeValueAsBytes(Map.of("service",service,"wheels",4,"tube",true,
+            .content(json.writeValueAsBytes(Map.of("service",service,"wheels",wheels,"tube",true,
                 "lat",17.4,"lon",78.4)))).andExpect(status().isOk());
     }
     private UUID publishSlot(String subject,String service,OffsetDateTime starts) throws Exception {
@@ -302,6 +305,57 @@ class FutureManualAssignmentTest {
         assertEquals(opening,db.queryForObject("SELECT id FROM visit_slot WHERE booking=?",UUID.class,booking),
             "the technician's own opening is claimed instead of a duplicate row");
         assertEquals(1,db.queryForObject("SELECT count(*) FROM visit_slot WHERE technician=?",Integer.class,techId));
+    }
+
+    @Test void manualAssignmentRejectsDifferentPublishedService() throws Exception {
+        assertPublishedSlotRejected("AC repair", "TV repair", 4, 4, 17.4);
+    }
+
+    @Test void manualAssignmentReusesCompatibleFourWheelOpening() throws Exception {
+        String tech = unique("fma-tech");
+        long techId = technician(tech);
+        online(tech,"Vehicle repair");
+        OffsetDateTime starts = future(0);
+        UUID slot = publishSlot(tech,"Vehicle repair",starts);
+        UUID id = UUID.randomUUID();
+        var body = request(id,"Vehicle repair",starts);
+        body.put("wheels",4);
+        assertEquals(200,action(unique("fma-customer"),"/bookings",body));
+        assertEquals(200,assign(id,techId));
+        assertEquals("SCHEDULED",state(id));
+        assertEquals(slot,reservedSlot(id));
+    }
+
+    @Test void manualAssignmentRejectsInsufficientPublishedWheelCapacity() throws Exception {
+        assertPublishedSlotRejected("Vehicle repair", "Vehicle repair", 2, 4, 17.4);
+    }
+
+    @Test void manualAssignmentRejectsInsufficientTechnicianWheelCapacity() throws Exception {
+        assertPublishedSlotRejected("Vehicle repair", "Vehicle repair", 4, 2, 17.4);
+    }
+
+    @Test void manualAssignmentRejectsPublishedSlotOutsideServiceRadius() throws Exception {
+        assertPublishedSlotRejected("AC repair", "AC repair", 4, 4, 18.4);
+    }
+
+    private void assertPublishedSlotRejected(String requestedService, String publishedService,
+            int slotWheels, int shiftWheels, double slotLatitude) throws Exception {
+        String tech = unique("fma-tech");
+        long techId = technician(tech);
+        online(tech,requestedService,shiftWheels);
+        OffsetDateTime starts = future(0);
+        assertEquals(200,action(tech,"/slots",Map.of("service",publishedService,"starts",starts.toString(),
+            "wheels",slotWheels,"lat",slotLatitude,"lon",78.4)));
+        UUID id = UUID.randomUUID();
+        var body = request(id,requestedService,starts);
+        body.put("wheels",4);
+        assertEquals(200,action(unique("fma-customer"),"/bookings",body));
+
+        assertEquals(409,assign(id,techId));
+        assertEquals("REQUESTED",state(id));
+        assertNull(db.queryForObject("SELECT technician FROM booking WHERE id=?",Long.class,id));
+        // Exactly the original opening remains and no fallback reservation was inserted.
+        assertNull(db.queryForObject("SELECT booking FROM visit_slot WHERE technician=?",UUID.class,techId));
     }
 
     @Test void concurrentFutureAssignmentsCannotShareTechnicianCapacity() throws Exception {
