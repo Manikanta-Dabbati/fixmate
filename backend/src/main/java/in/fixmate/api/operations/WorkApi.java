@@ -1216,7 +1216,7 @@ public class WorkApi {
     @PostMapping("/admin/payments/{id}/verify") @Transactional
     public void verifyPayment(@AuthenticationPrincipal OidcUser auth, @PathVariable long id, @RequestBody(required=false) PaymentVerification ver) {
         var admin = members.current(auth); role(admin, "ADMIN"); dispatch.lock();
-        var rows = db.queryForList("SELECT id, booking, amount, status, method FROM booking_payment WHERE id=? FOR UPDATE", id);
+        var rows = db.queryForList("SELECT id, booking, amount, status, method, payment_type FROM booking_payment WHERE id=? FOR UPDATE", id);
         require(!rows.isEmpty(), HttpStatus.NOT_FOUND);
         var p = rows.get(0);
         String curStatus = (String) p.get("status");
@@ -1234,8 +1234,11 @@ public class WorkApi {
             "SELECT COALESCE(SUM(amount), 0) FROM booking_payment WHERE booking=? AND status='VERIFIED'",
             Integer.class, bookingId);
         var b = db.queryForMap("SELECT quote, price, tube_price, tyre, inspection_fee, state FROM booking WHERE id=?", bookingId);
+        String pType = (String) p.get("payment_type");
         int expected = 0;
-        if (b.get("quote") != null) {
+        if ("INSPECTION_FEE".equals(pType)) {
+            expected = b.get("inspection_fee") != null ? (Integer) b.get("inspection_fee") : 0;
+        } else if (b.get("quote") != null) {
             expected = (Integer) b.get("quote");
         } else if ("Tube-type".equals(b.get("tyre")) && b.get("tube_price") != null) {
             expected = (Integer) b.get("tube_price");

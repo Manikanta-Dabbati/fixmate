@@ -69,9 +69,14 @@ class LiveTrackingTest {
 
     @BeforeEach @AfterEach void cleanup() {
         db.update("DELETE FROM technician_location WHERE technician IN (SELECT id FROM member WHERE subject LIKE 'track-tech-%')");
+        db.update("DELETE FROM booking_payment WHERE booking IN (SELECT id FROM booking WHERE customer IN (SELECT id FROM member WHERE subject LIKE 'track-cust-%'))");
+        db.update("DELETE FROM booking_quote_item WHERE quote_id IN (SELECT id FROM booking_quote WHERE booking IN (SELECT id FROM booking WHERE customer IN (SELECT id FROM member WHERE subject LIKE 'track-cust-%')))");
+        db.update("DELETE FROM booking_quote WHERE booking IN (SELECT id FROM booking WHERE customer IN (SELECT id FROM member WHERE subject LIKE 'track-cust-%'))");
+        db.update("DELETE FROM booking_attachment WHERE booking IN (SELECT id FROM booking WHERE customer IN (SELECT id FROM member WHERE subject LIKE 'track-cust-%'))");
+        db.update("DELETE FROM booking_message WHERE booking IN (SELECT id FROM booking WHERE customer IN (SELECT id FROM member WHERE subject LIKE 'track-cust-%'))");
         db.update("DELETE FROM visit_slot WHERE booking IN (SELECT id FROM booking WHERE customer IN (SELECT id FROM member WHERE subject LIKE 'track-cust-%'))");
         db.update("UPDATE visit_slot SET booking=NULL WHERE booking IN (SELECT id FROM booking WHERE customer IN (SELECT id FROM member WHERE subject LIKE 'track-cust-%'))");
-        db.update("DELETE FROM availability WHERE technician IN (SELECT id FROM member WHERE subject LIKE 'track-tech-%')");
+        db.update("DELETE FROM availability WHERE technician IN (SELECT id FROM member WHERE subject LIKE 'track-tech-%' OR subject LIKE 'urgent-flow-tech-%' OR subject LIKE 'tech-%')");
         db.update("DELETE FROM technician_skill WHERE technician IN (SELECT id FROM member WHERE subject LIKE 'track-tech-%')");
         db.update("DELETE FROM visit_slot WHERE technician IN (SELECT id FROM member WHERE subject LIKE 'track-tech-%')");
         db.update("DELETE FROM booking_event WHERE booking IN (SELECT id FROM booking WHERE customer IN (SELECT id FROM member WHERE subject LIKE 'track-cust-%'))");

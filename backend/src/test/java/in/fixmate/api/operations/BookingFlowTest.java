@@ -128,7 +128,7 @@ class BookingFlowTest {
         mvc.perform(get(API+"/dashboard")).andExpect(status().isUnauthorized());
         mvc.perform(post(API+"/bookings").with(user("guest"))).andExpect(status().isForbidden());
         assertEquals(403,action("guest","/technicians/1",Map.of()));
-        String tech="tech-"+UUID.randomUUID();
+        String tech="urgent-flow-tech-"+UUID.randomUUID();
         mvc.perform(get(API+"/dashboard").with(user(tech))).andExpect(status().isOk());
         long techId=db.queryForObject("SELECT id FROM member WHERE subject=?",Long.class,tech);
         assertEquals(200,action("owner","/technicians/"+techId,Map.of()));
@@ -177,7 +177,9 @@ class BookingFlowTest {
     }
 
     @AfterEach void releaseTestTechnicians() {
-        db.update("DELETE FROM availability WHERE technician IN (SELECT id FROM member WHERE subject LIKE 'urgent-flow-tech-%')");
+        db.update("DELETE FROM availability WHERE technician IN (SELECT id FROM member WHERE subject LIKE 'urgent-flow-tech-%' OR subject LIKE 'tech-%')");
+        db.update("DELETE FROM technician_skill WHERE technician IN (SELECT id FROM member WHERE subject LIKE 'urgent-flow-tech-%' OR subject LIKE 'tech-%' OR subject LIKE 'slot-%')");
+        db.update("DELETE FROM visit_slot WHERE technician IN (SELECT id FROM member WHERE subject LIKE 'urgent-flow-tech-%' OR subject LIKE 'tech-%' OR subject LIKE 'slot-%')");
     }
 
     @Test void urgentOfferExpiresInTwoMinutes() throws Exception {
