@@ -234,10 +234,7 @@ class LiveTrackingTest {
         assertEquals(200, postAction(tech, "/bookings/" + bookingId, Map.of("action", "enroute")));
 
         // Simulate stale location ping (> 90 seconds old)
-        db.update("""
-            INSERT INTO technician_location(booking, technician, lat, lon, recorded_at)
-            VALUES(?,?,?,?,clock_timestamp() - interval '120 seconds')
-            """, bookingId, techId, 17.41, 78.41);
+        db.update("UPDATE technician_location SET recorded_at = clock_timestamp() - interval '120 seconds' WHERE booking=?", bookingId);
 
         String res = mvc.perform(get(API+"/bookings/" + bookingId + "/tracking").with(user("track-cust-6")))
             .andExpect(status().isOk())

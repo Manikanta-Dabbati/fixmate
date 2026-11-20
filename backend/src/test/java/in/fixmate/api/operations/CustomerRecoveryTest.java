@@ -114,7 +114,8 @@ class CustomerRecoveryTest {
         assertEquals(tech2Id, db.queryForObject("SELECT technician FROM booking WHERE id=?", Long.class, bookingId));
 
         // Prior technician tech1 is recorded in attempted array
-        Long[] attempted = (Long[]) db.queryForObject("SELECT attempted FROM booking WHERE id=?", Object.class, bookingId);
+        Object rawAttempted = db.queryForObject("SELECT attempted FROM booking WHERE id=?", Object.class, bookingId);
+        Long[] attempted = rawAttempted instanceof java.sql.Array a ? (Long[]) a.getArray() : (Long[]) rawAttempted;
         assertTrue(Arrays.asList(attempted).contains(tech1Id));
 
         // Tech 2 accepts -> confirmed

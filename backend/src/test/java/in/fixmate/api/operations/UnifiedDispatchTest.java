@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 import java.util.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -74,7 +75,7 @@ class UnifiedDispatchTest {
             )))).andReturn().getResponse().getStatus());
     }
 
-    @AfterEach void cleanup() {
+    @BeforeEach @AfterEach void cleanup() {
         db.update("DELETE FROM availability WHERE technician IN (SELECT id FROM member WHERE subject LIKE 'ud-tech-%')");
         db.update("DELETE FROM technician_skill WHERE technician IN (SELECT id FROM member WHERE subject LIKE 'ud-tech-%')");
         db.update("DELETE FROM booking_event WHERE booking IN (SELECT id FROM booking WHERE customer IN (SELECT id FROM member WHERE subject LIKE 'ud-cust-%'))");
@@ -191,6 +192,7 @@ class UnifiedDispatchTest {
     }
 
     @Test void tyreRequirementEnforcedOnlyOnPunctureAssistance() throws Exception {
+        db.update("DELETE FROM availability");
         String tech = "ud-tech-" + UUID.randomUUID();
         long techId = createTechnician(tech);
         // Tech has tube = false
