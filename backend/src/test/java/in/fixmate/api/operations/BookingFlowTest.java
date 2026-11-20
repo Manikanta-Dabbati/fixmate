@@ -1,9 +1,12 @@
 package in.fixmate.api.operations;
 
+import java.time.Duration;
+import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -28,6 +31,7 @@ class BookingFlowTest {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate db;
     @Autowired ObjectMapper json;
+    @Autowired Dispatch dispatch;
     private static final String API="/api/v1/work";
     @TestConfiguration
     static class Identity {
@@ -157,5 +161,113 @@ class BookingFlowTest {
             assertEquals(200,action(offered,path,Map.of("action","approve","amount",250,"note","Tube repair")));
             assertEquals(200,action(tech,path,Map.of("action","complete")));
         }
+    }
+
+    private long setupPunctureTechnician(String subject, double lat, double lon) throws Exception {
+        mvc.perform(get(API+"/dashboard").with(user(subject))).andExpect(status().isOk());
+        long techId=db.queryForObject("SELECT id FROM member WHERE subject=?",Long.class,subject);
+        assertEquals(200,action("owner","/technicians/"+techId,Map.of()));
+        mvc.perform(put(API+"/availability").with(user(subject)).with(csrf()).contentType("application/json")
+            .content(json.writeValueAsBytes(Map.of("service","Puncture assistance","wheels",4,"tube",true,"lat",lat,"lon",lon))))
+            .andExpect(status().isOk());
+        return techId;
+    }
+
+    @AfterEach void releaseTestTechnicians() {
+        db.update("DELETE FROM availability WHERE technician IN (SELECT id FROM member WHERE subject LIKE 'urgent-flow-tech-%')");
+    }
+
+    @Test void urgentOfferExpiresInTwoMinutes() throws Exception {
+        String tech = "urgent-flow-tech-" + UUID.randomUUID();
+        long techId = setupPunctureTechnician(tech, 17.4, 78.4);
+        UUID bookingId = UUID.randomUUID();
+        assertEquals(200, action("urgent-customer", "/bookings", Map.of(
+            "id", bookingId, "service", "Puncture assistance", "wheels", 4,
+            "tyre", "Unknown", "lat", 17.4, "lon", 78.4, "address", "Roadside point", "issue", "Puncture"
+        )));
+        assertEquals("OFFERED", db.queryForObject("SELECT state FROM booking WHERE id=?", String.class, bookingId));
+        assertEquals(techId, db.queryForObject("SELECT technician FROM booking WHERE id=?", Long.class, bookingId));
+
+        OffsetDateTime expires = db.queryForObject("SELECT expires FROM booking WHERE id=?", OffsetDateTime.class, bookingId);
+        OffsetDateTime now = db.queryForObject("SELECT clock_timestamp()", OffsetDateTime.class);
+        assertNotNull(expires);
+        assertNotNull(now);
+        long remainingSeconds = Duration.between(now, expires).toSeconds();
+        assertTrue(remainingSeconds >= 110 && remainingSeconds <= 125,
+            "Urgent offer expiration must be ~120s from now, but was: " + remainingSeconds);
+
+        // Valid offer remains acceptable before the deadline
+        String path = "/bookings/" + bookingId;
+        assertEquals(200, action(tech, path, Map.of("action", "accept")));
+        assertEquals("ASSIGNED", db.queryForObject("SELECT state FROM booking WHERE id=?", String.class, bookingId));
+    }
+
+    @Test void expiredOfferCannotBeAcceptedAndAdvancesToNextCandidate() throws Exception {
+        String tech1 = "urgent-flow-tech-" + UUID.randomUUID();
+        String tech2 = "urgent-flow-tech-" + UUID.randomUUID();
+        long tech1Id = setupPunctureTechnician(tech1, 17.401, 78.401); // Closer (~150m)
+        long tech2Id = setupPunctureTechnician(tech2, 17.410, 78.410); // Further (~1.5km)
+
+        UUID bookingId = UUID.randomUUID();
+        assertEquals(200, action("urgent-customer-exp", "/bookings", Map.of(
+            "id", bookingId, "service", "Puncture assistance", "wheels", 4,
+            "tyre", "Unknown", "lat", 17.4, "lon", 78.4, "address", "Highway roadside", "issue", "Puncture"
+        )));
+
+        // Tech 1 receives the offer first
+        assertEquals("OFFERED", db.queryForObject("SELECT state FROM booking WHERE id=?", String.class, bookingId));
+        assertEquals(tech1Id, db.queryForObject("SELECT technician FROM booking WHERE id=?", Long.class, bookingId));
+
+        // Deterministically expire the offer without waiting 120 seconds
+        db.update("UPDATE booking SET expires=clock_timestamp()-interval '1 second' WHERE id=?", bookingId);
+
+        // An expired offer cannot be accepted
+        String path = "/bookings/" + bookingId;
+        assertEquals(409, action(tech1, path, Map.of("action", "accept")));
+        assertEquals("OFFERED", db.queryForObject("SELECT state FROM booking WHERE id=?", String.class, bookingId));
+
+        // Trigger expiration processing: next qualified candidate is offered the job
+        dispatch.expire();
+
+        assertEquals("OFFERED", db.queryForObject("SELECT state FROM booking WHERE id=?", String.class, bookingId));
+        assertEquals(tech2Id, db.queryForObject("SELECT technician FROM booking WHERE id=?", Long.class, bookingId));
+
+        OffsetDateTime tech2Expires = db.queryForObject("SELECT expires FROM booking WHERE id=?", OffsetDateTime.class, bookingId);
+        OffsetDateTime now = db.queryForObject("SELECT clock_timestamp()", OffsetDateTime.class);
+        long remaining = Duration.between(now, tech2Expires).toSeconds();
+        assertTrue(remaining >= 110 && remaining <= 125, "Next candidate offer must also receive a 120s deadline");
+
+        // Next candidate can accept within their deadline
+        assertEquals(200, action(tech2, path, Map.of("action", "accept")));
+        assertEquals("ASSIGNED", db.queryForObject("SELECT state FROM booking WHERE id=?", String.class, bookingId));
+    }
+
+    @Test void declinedOfferAdvancesToNextCandidateOrUnavailable() throws Exception {
+        String tech1 = "urgent-flow-tech-" + UUID.randomUUID();
+        String tech2 = "urgent-flow-tech-" + UUID.randomUUID();
+        long tech1Id = setupPunctureTechnician(tech1, 17.401, 78.401);
+        long tech2Id = setupPunctureTechnician(tech2, 17.410, 78.410);
+
+        UUID bookingId = UUID.randomUUID();
+        assertEquals(200, action("urgent-customer-dec", "/bookings", Map.of(
+            "id", bookingId, "service", "Puncture assistance", "wheels", 4,
+            "tyre", "Unknown", "lat", 17.4, "lon", 78.4, "address", "Ring road", "issue", "Puncture"
+        )));
+
+        assertEquals("OFFERED", db.queryForObject("SELECT state FROM booking WHERE id=?", String.class, bookingId));
+        assertEquals(tech1Id, db.queryForObject("SELECT technician FROM booking WHERE id=?", Long.class, bookingId));
+
+        // First technician declines -> immediately advances to second technician
+        String path = "/bookings/" + bookingId;
+        assertEquals(200, action(tech1, path, Map.of("action", "decline")));
+
+        assertEquals("OFFERED", db.queryForObject("SELECT state FROM booking WHERE id=?", String.class, bookingId));
+        assertEquals(tech2Id, db.queryForObject("SELECT technician FROM booking WHERE id=?", Long.class, bookingId));
+
+        // Second technician declines -> no further candidates, marked UNAVAILABLE
+        assertEquals(200, action(tech2, path, Map.of("action", "decline")));
+        assertEquals("UNAVAILABLE", db.queryForObject("SELECT state FROM booking WHERE id=?", String.class, bookingId));
+        assertNull(db.queryForObject("SELECT technician FROM booking WHERE id=?", Long.class, bookingId));
+        assertNull(db.queryForObject("SELECT expires FROM booking WHERE id=?", OffsetDateTime.class, bookingId));
     }
 }
