@@ -86,4 +86,40 @@ h1 em { color: var(--green); font-style: normal; }
 .badge-stale { background: #fef3c7; color: #b45309; }
 .delay-banner { background: #fffbeb; border: 1px solid #fcd34d; border-left: 4px solid #f59e0b; border-radius: 8px; padding: 12px; margin: 10px 0; }
 .delay-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+
+/* Phase 4: Chat, Quotes, Receipts, Reconciliation */
+.chat-container { background: #fdfefe; border: 1px solid #d5ddd3; border-radius: 12px; padding: 12px; margin: 10px 0; }
+.chat-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.chat-messages { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; }
+.chat-bubble { max-width: 85%; padding: 8px 12px; border-radius: 10px; font-size: 13px; line-height: 1.4; }
+.bubble-mine { align-self: flex-end; background: #e0f2fe; border: 1px solid #bae6fd; }
+.bubble-other { align-self: flex-start; background: #f1f5f9; border: 1px solid #e2e8f0; }
+.bubble-meta { font-size: 11px; color: #64748b; margin-bottom: 3px; }
+.bubble-text { word-break: break-word; }
+.bubble-attachment { margin-top: 4px; font-size: 12px; }
+.chat-form { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+.chat-form input { flex: 1; padding: 8px 10px; font-size: 13px; }
+
+.quote-builder-card { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 12px; margin: 10px 0; }
+.quote-row { display: flex; gap: 6px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+.quote-summary { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+
+.payment-card { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 14px; margin: 10px 0; }
+.payment-header { display: flex; justify-content: space-between; align-items: center; }
+.payment-amount { font-size: 15px; font-weight: bold; color: #166534; }
+.upi-box { background: white; border: 1px solid #bbf7d0; border-radius: 8px; padding: 10px; margin-top: 8px; }
+
+.receipt-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 16px; }
+.receipt-box { background: white; border-radius: 12px; padding: 24px; max-width: 520px; width: 100%; max-height: 90vh; overflow-y: auto; box-shadow: 0 10px 25px rgba(0,0,0,0.2); }
+.receipt-header { display: flex; justify-content: space-between; align-items: flex-start; }
+.receipt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 13px; margin: 12px 0; }
+.receipt-table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13px; }
+.receipt-table th, .receipt-table td { border-bottom: 1px solid #e2e8f0; padding: 6px 8px; }
+.receipt-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
+.badge-paid { background: #dcfce7; color: #15803d; font-weight: bold; padding: 4px 10px; border-radius: 12px; font-size: 12px; }
+
+.recon-summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 8px; }
+.recon-stat { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; }
+.recon-stat small { display: block; color: #64748b; font-size: 11px; }
+.recon-stat strong { font-size: 16px; color: #0f172a; }
 @media(max-width:720px){.desk{grid-template-columns:1fr}.hero{border-radius:16px}.roadmark{opacity:.55}}
