@@ -1,17 +1,23 @@
 package in.fixmate.api.operations;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.util.*;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController @Profile("production") @RequestMapping("/api/v1/work")
@@ -23,11 +29,11 @@ public class WorkApi {
         Boolean dispatch, String mode) {}
     record Shift(@NotBlank String service,@Min(2) @Max(4) int wheels,boolean tube,
         @NotNull @DecimalMin("-90") @DecimalMax("90") Double lat,@NotNull @DecimalMin("-180") @DecimalMax("180") Double lon) {}
-    record QuoteItemLine(@NotBlank String description, String type, @Min(1) int quantity, @Min(0) int unitPrice) {}
+    record QuoteItemLine(@NotBlank String description, String type, @Min(1) @Max(1000) int quantity, @Min(0) @Max(1000000) int unitPrice) {}
     record Action(
         @NotBlank String action,
         Long technician,
-        @Min(1) @Max(1000000) Integer amount,
+        @Min(0) @Max(10000000) Integer amount,
         @Size(max=500) String note,
         @Size(max=500) String reason,
         List<@Valid QuoteItemLine> items,
@@ -38,8 +44,13 @@ public class WorkApi {
             this(action, technician, amount, note, reason, null, null, null);
         }
     }
-    record ChatMessage(@NotBlank @Size(max=1000) String message, @Size(max=500) String attachmentUrl) {}
+    record ChatMessage(@NotBlank @Size(max=1000) String message, Long attachmentId, @Size(max=500) String attachmentUrl) {
+        public ChatMessage(String message, String attachmentUrl) {
+            this(message, null, attachmentUrl);
+        }
+    }
     record PaymentVerification(@Size(max=500) String notes) {}
+    record PaymentRejection(@Size(max=500) String reason) {}
     record SkillRequest(@NotBlank String service,@Min(2) @Max(4) int wheels,boolean tube) {}
     record SkillReview(@NotBlank String action,@Size(max=500) String note) {}
     record LocationUpdate(@NotNull @DecimalMin("-90") @DecimalMax("90") Double lat,@NotNull @DecimalMin("-180") @DecimalMax("180") Double lon) {}
@@ -49,6 +60,7 @@ public class WorkApi {
     private final JdbcTemplate db;
     WorkApi(Members members, Dispatch dispatch,JdbcTemplate db,Slots slots){this.slots=slots;this.members=members;this.dispatch=dispatch;this.db=db;}
     private static void require(boolean ok,HttpStatus status){if(!ok) throw new ResponseStatusException(status);}
+    private static void require(boolean ok,HttpStatus status,String reason){if(!ok) throw new ResponseStatusException(status,reason);}
     static OffsetDateTime toOffsetDateTime(Object obj) {
         if (obj == null) return null;
         if (obj instanceof OffsetDateTime odt) return odt;
@@ -57,7 +69,7 @@ public class WorkApi {
         return OffsetDateTime.parse(obj.toString());
     }
     private static void role(Members.User user,String role){require(user.role().equals(role),HttpStatus.FORBIDDEN);}
-    private static final String COLUMNS="b.id,b.service,b.wheels,b.tyre,b.address,b.lat,b.lon,b.issue,b.preferred,b.state,b.technician,b.price,b.tube_price,b.quote,b.quote_note,b.rating,b.paid,b.departed_at,b.arrived_at,b.delay_alerted,b.cancel_reason,b.inspection_fee,b.inspection_fee_waived,b.payment_method,b.payment_ref,b.paid_at,EXISTS(SELECT 1 FROM booking_photo p WHERE p.booking=b.id) AS has_photo,b.created_at,t.name AS technician_name";
+    private static final String COLUMNS="b.id,b.service,b.wheels,b.tyre,b.address,b.lat,b.lon,b.issue,b.preferred,b.state,b.technician,b.price,b.tube_price,b.quote,b.quote_note,b.rating,b.paid,b.departed_at,b.arrived_at,b.delay_alerted,b.cancel_reason,b.inspection_fee,b.inspection_fee_waived,b.inspection_fee_credit,b.payment_method,b.payment_ref,b.paid_at,EXISTS(SELECT 1 FROM booking_photo p WHERE p.booking=b.id) AS has_photo,b.created_at,t.name AS technician_name";
 
     @GetMapping("/dashboard")
     public Map<String,Object> dashboard(@AuthenticationPrincipal OidcUser auth,CsrfToken csrf){
@@ -76,8 +88,12 @@ public class WorkApi {
             ? db.queryForObject("SELECT count(*) FROM booking WHERE delay_alerted = true", Integer.class)
             : 0;
         int unverifiedPaymentsCount = u.role().equals("ADMIN")
-            ? db.queryForObject("SELECT count(*) FROM booking_payment WHERE status='COLLECTED' AND method='CASH'", Integer.class)
+            ? db.queryForObject("SELECT count(*) FROM booking_payment WHERE status IN ('COLLECTED_BY_TECHNICIAN', 'PENDING_VERIFICATION')", Integer.class)
             : 0;
+        boolean companyUpiVerified = Boolean.parseBoolean(db.queryForObject(
+            "SELECT COALESCE((SELECT config_value FROM fixmate_operation_config WHERE config_key='company_upi_verified'), 'false')", String.class));
+        boolean inspectionFeeApproved = Boolean.parseBoolean(db.queryForObject(
+            "SELECT COALESCE((SELECT config_value FROM fixmate_operation_config WHERE config_key='inspection_fee_approved'), 'false')", String.class));
         var pendingSkills = u.role().equals("ADMIN")
             ? db.queryForList("""
                 SELECT s.id, s.service, s.wheels, s.tube, s.status, m.name AS technician_name, m.id AS technician_id
@@ -98,6 +114,8 @@ public class WorkApi {
         resp.put("escalationsCount", escalationsCount);
         resp.put("delaysCount", delaysCount);
         resp.put("unverifiedPaymentsCount", unverifiedPaymentsCount);
+        resp.put("companyUpiVerified", companyUpiVerified);
+        resp.put("inspectionFeeApproved", inspectionFeeApproved);
         resp.put("pendingSkills", pendingSkills);
         return resp;
     }
@@ -307,10 +325,30 @@ public class WorkApi {
         boolean roadside=r.service.equals(SERVICES.get(0));
         require(!roadside||(r.preferred==null&&r.slot==null),HttpStatus.BAD_REQUEST);
         int price=50+r.wheels*50;
+        Integer inspectionFee = null;
+        if (!roadside) {
+            boolean approved = Boolean.parseBoolean(db.queryForObject(
+                "SELECT COALESCE((SELECT config_value FROM fixmate_operation_config WHERE config_key='inspection_fee_approved'), 'false')",
+                String.class));
+            if (approved) {
+                String configKey = switch (r.service) {
+                    case "AC repair" -> "inspection_fee_ac";
+                    case "TV repair" -> "inspection_fee_tv";
+                    case "Washing machine repair" -> "inspection_fee_washing_machine";
+                    case "Vehicle repair" -> "inspection_fee_vehicle";
+                    default -> "inspection_fee_default";
+                };
+                inspectionFee = db.queryForObject(
+                    "SELECT COALESCE((SELECT config_value::integer FROM fixmate_operation_config WHERE config_key=?), 0)",
+                    Integer.class, configKey);
+            } else {
+                inspectionFee = 0;
+            }
+        }
         int inserted=db.update("""
-            INSERT INTO booking(id,customer,service,wheels,tyre,lat,lon,address,issue,preferred,state,price,tube_price)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING
-            """,r.id,u.id(),r.service,r.wheels,r.tyre,r.lat,r.lon,r.address.strip(),r.issue.strip(),r.preferred,"REQUESTED",roadside?price:null,roadside?price+50:null);
+            INSERT INTO booking(id,customer,service,wheels,tyre,lat,lon,address,issue,preferred,state,price,tube_price,inspection_fee)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING
+            """,r.id,u.id(),r.service,r.wheels,r.tyre,r.lat,r.lon,r.address.strip(),r.issue.strip(),r.preferred,"REQUESTED",roadside?price:null,roadside?price+50:null,inspectionFee);
         if(inserted==1){
             dispatch.event(r.id,"REQUESTED",u.id());
             if(r.slot!=null){
@@ -426,17 +464,23 @@ public class WorkApi {
                 db.update("UPDATE booking SET arrived_at=now() WHERE id=?", id);
                 String srv = (String) b.get("service");
                 if (!"Puncture assistance".equals(srv) && b.get("inspection_fee") == null) {
-                    String feeKey = switch (srv) {
-                        case "AC repair" -> "inspection_fee_ac";
-                        case "TV repair" -> "inspection_fee_tv";
-                        case "Washing machine repair" -> "inspection_fee_washing_machine";
-                        case "Vehicle repair" -> "inspection_fee_vehicle";
-                        default -> "inspection_fee_default";
-                    };
-                    Integer stdFee = db.queryForObject(
-                        "SELECT COALESCE((SELECT config_value::int FROM fixmate_operation_config WHERE config_key=?), 199)",
-                        Integer.class, feeKey);
-                    db.update("UPDATE booking SET inspection_fee=? WHERE id=?", stdFee, id);
+                    boolean approved = Boolean.parseBoolean(db.queryForObject(
+                        "SELECT COALESCE((SELECT config_value FROM fixmate_operation_config WHERE config_key='inspection_fee_approved'), 'false')",
+                        String.class));
+                    int feeToSet = 0;
+                    if (approved) {
+                        String feeKey = switch (srv) {
+                            case "AC repair" -> "inspection_fee_ac";
+                            case "TV repair" -> "inspection_fee_tv";
+                            case "Washing machine repair" -> "inspection_fee_washing_machine";
+                            case "Vehicle repair" -> "inspection_fee_vehicle";
+                            default -> "inspection_fee_default";
+                        };
+                        feeToSet = db.queryForObject(
+                            "SELECT COALESCE((SELECT config_value::int FROM fixmate_operation_config WHERE config_key=?), 0)",
+                            Integer.class, feeKey);
+                    }
+                    db.update("UPDATE booking SET inspection_fee=? WHERE id=?", feeToSet, id);
                 }
                 next="ARRIVED";
             }
@@ -471,19 +515,23 @@ public class WorkApi {
                 int total;
                 String quoteNote = a.note() != null && !a.note().isBlank() ? a.note().strip() : "Quotation for service";
                 if (a.items() != null && !a.items().isEmpty()) {
-                    int calculated = 0;
+                    long calculated = 0;
                     for (var it : a.items()) {
-                        require(it.quantity() >= 1 && it.unitPrice() >= 0, HttpStatus.BAD_REQUEST);
-                        calculated += it.quantity() * it.unitPrice();
+                        require(it.description() != null && !it.description().isBlank(), HttpStatus.BAD_REQUEST, "Item description required");
+                        require(it.quantity() >= 1 && it.quantity() <= 1000, HttpStatus.BAD_REQUEST, "Quantity must be between 1 and 1000");
+                        require(it.unitPrice() >= 0 && it.unitPrice() <= 1000000, HttpStatus.BAD_REQUEST, "Unit price must be non-negative");
+                        calculated += (long) it.quantity() * it.unitPrice();
                     }
+                    require(calculated >= 1 && calculated <= 10000000, HttpStatus.BAD_REQUEST, "Quotation total must be positive");
                     if (a.amount() != null) {
-                        require(a.amount() == calculated, HttpStatus.BAD_REQUEST);
+                        require(a.amount() == (int) calculated, HttpStatus.BAD_REQUEST, "Quotation amount does not match sum of items");
                         total = a.amount();
                     } else {
-                        total = calculated;
+                        total = (int) calculated;
                     }
                 } else {
-                    require(a.amount() != null && a.amount() >= 1 && a.note() != null && !a.note().isBlank(), HttpStatus.CONFLICT);
+                    require(a.amount() != null && a.amount() >= 1 && a.amount() <= 10000000, HttpStatus.BAD_REQUEST, "Quotation amount must be positive");
+                    require(a.note() != null && !a.note().isBlank(), HttpStatus.BAD_REQUEST, "Note is required");
                     total = a.amount();
                 }
 
@@ -523,7 +571,8 @@ public class WorkApi {
                     UPDATE booking_quote SET status='APPROVED', resolved_at=now(), resolved_by=?
                     WHERE booking=? AND status='PENDING_APPROVAL'
                     """, u.id(), id);
-                db.update("UPDATE booking SET inspection_fee_waived=true WHERE id=?", id);
+                int fee = b.get("inspection_fee") != null ? (Integer) b.get("inspection_fee") : 0;
+                db.update("UPDATE booking SET inspection_fee_waived=true, inspection_fee_credit=? WHERE id=?", fee, id);
                 next="WORKING";
             }
             case "decline_quote" -> {
@@ -542,51 +591,101 @@ public class WorkApi {
                 boolean isCust = Objects.equals(b.get("customer"), u.id());
                 require(isAdmin || isTech || isCust, HttpStatus.FORBIDDEN);
 
-                require(!Boolean.TRUE.equals(b.get("paid")), HttpStatus.CONFLICT);
+                require(!Boolean.TRUE.equals(b.get("paid")), HttpStatus.CONFLICT, "Booking is already paid and verified");
+
+                int pendingCount = db.queryForObject(
+                    "SELECT count(*) FROM booking_payment WHERE booking=? AND status='PENDING_VERIFICATION'",
+                    Integer.class, id);
+                require(pendingCount == 0, HttpStatus.CONFLICT, "A payment submission is already pending verification");
+
+                int alreadyVerified = db.queryForObject(
+                    "SELECT COALESCE(SUM(amount), 0) FROM booking_payment WHERE booking=? AND status='VERIFIED'",
+                    Integer.class, id);
 
                 Integer expected;
                 String paymentType;
                 if (state.equals("COMPLETED") || state.equals("WORKING")) {
+                    int gross;
                     if (b.get("quote") != null) {
-                        expected = (Integer) b.get("quote");
+                        gross = (Integer) b.get("quote");
                         paymentType = "FULL_QUOTE";
                     } else {
                         String tyre = (String) b.get("tyre");
-                        expected = "Tube-type".equals(tyre) ? (Integer) b.get("tube_price") : (Integer) b.get("price");
+                        gross = "Tube-type".equals(tyre) ? (Integer) b.get("tube_price") : (Integer) b.get("price");
                         paymentType = "STANDARD_REPAIR";
                     }
-                } else if (List.of("ARRIVED", "QUOTED").contains(state)) {
-                    require(b.get("inspection_fee") != null, HttpStatus.CONFLICT);
-                    expected = (Integer) b.get("inspection_fee");
+                    expected = Math.max(0, gross - alreadyVerified);
+                } else if (List.of("ARRIVED", "QUOTED", "QUOTE_DECLINED").contains(state)) {
+                    int fee = b.get("inspection_fee") != null ? (Integer) b.get("inspection_fee") : 0;
+                    expected = Math.max(0, fee - alreadyVerified);
                     paymentType = "INSPECTION_FEE";
                 } else {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "Payment cannot be recorded in state: " + state);
                 }
 
-                int payAmount = a.amount() != null ? a.amount() : (expected != null ? expected : 0);
-                require(expected == null || payAmount == expected, HttpStatus.BAD_REQUEST);
+                int payAmount = a.amount() != null ? a.amount() : expected;
+                require(payAmount == expected, HttpStatus.BAD_REQUEST, "Payment amount (" + payAmount + ") does not match expected balance due (" + expected + ")");
+                require(payAmount >= 0, HttpStatus.BAD_REQUEST, "Payment amount cannot be negative");
 
                 String method = a.method() != null ? a.method().toUpperCase() : "CASH";
-                require(List.of("CASH", "COMPANY_UPI").contains(method), HttpStatus.BAD_REQUEST);
+                require(List.of("CASH", "COMPANY_UPI").contains(method), HttpStatus.BAD_REQUEST, "Unsupported payment method");
 
                 String ref = a.paymentRef() != null && !a.paymentRef().isBlank() ? a.paymentRef().strip() : null;
-                String status = isAdmin ? "VERIFIED" : "COLLECTED";
+                if ("COMPANY_UPI".equals(method)) {
+                    boolean upiVerified = Boolean.parseBoolean(db.queryForObject(
+                        "SELECT COALESCE((SELECT config_value FROM fixmate_operation_config WHERE config_key='company_upi_verified'), 'false')", String.class));
+                    String vpa = db.queryForObject(
+                        "SELECT COALESCE((SELECT config_value FROM fixmate_operation_config WHERE config_key='company_upi_vpa'), '')", String.class);
+                    require(upiVerified && vpa != null && !vpa.isBlank(), HttpStatus.BAD_REQUEST, "Company UPI payment is disabled pending founder verification");
+                    require(ref != null && ref.matches("^[a-zA-Z0-9]{6,40}$"), HttpStatus.BAD_REQUEST, "A valid UPI reference number / UTR is required");
+                } else if ("CASH".equals(method)) {
+                    require(isTech || isAdmin, HttpStatus.FORBIDDEN, "Only the assigned technician or operations staff can record cash collection");
+                }
+
+                String status;
+                Long verifiedBy;
+                OffsetDateTime verifiedAt;
+                if (isAdmin) {
+                    status = "VERIFIED";
+                    verifiedBy = u.id();
+                    verifiedAt = OffsetDateTime.now();
+                } else if ("COMPANY_UPI".equals(method)) {
+                    status = "PENDING_VERIFICATION";
+                    verifiedBy = null;
+                    verifiedAt = null;
+                } else {
+                    status = "COLLECTED_BY_TECHNICIAN";
+                    verifiedBy = null;
+                    verifiedAt = null;
+                }
 
                 db.update("""
                     INSERT INTO booking_payment(booking, amount, method, payment_type, status, collected_by, transaction_ref, notes, verified_by, verified_at)
                     VALUES(?,?,?,?,?,?,?,?,?,?)
-                    """, id, payAmount, method, paymentType, status, u.id(), ref, a.note(),
-                    isAdmin ? u.id() : null, isAdmin ? OffsetDateTime.now() : null);
+                    """, id, payAmount, method, paymentType, status, u.id(), ref, a.note(), verifiedBy, verifiedAt);
 
-                db.update("""
-                    UPDATE booking SET paid=true, payment_method=?, payment_ref=?, paid_at=now() WHERE id=?
-                    """, method, ref, id);
+                if ("VERIFIED".equals(status)) {
+                    db.update("""
+                        UPDATE booking SET paid=true, payment_method=?, payment_ref=?, paid_at=now() WHERE id=?
+                        """, method, ref, id);
+                } else {
+                    db.update("""
+                        UPDATE booking SET payment_method=?, payment_ref=? WHERE id=?
+                        """, method, ref, id);
+                }
 
-                if (!state.equals("COMPLETED")) {
+                if (state.equals("WORKING") || (paymentType.equals("INSPECTION_FEE") && !status.equals("PENDING_VERIFICATION"))) {
                     db.update("UPDATE booking SET state='COMPLETED' WHERE id=?", id);
                     dispatch.event(id, "COMPLETED", u.id());
                 }
-                dispatch.event(id, "PAYMENT_RECORDED", u.id());
+
+                if ("VERIFIED".equals(status)) {
+                    dispatch.event(id, "PAYMENT_VERIFIED", u.id());
+                } else if ("PENDING_VERIFICATION".equals(status)) {
+                    dispatch.event(id, "PAYMENT_SUBMITTED_PENDING_VERIFICATION", u.id());
+                } else {
+                    dispatch.event(id, "CASH_COLLECTED_BY_TECHNICIAN", u.id());
+                }
                 return;
             }
             case "rate" -> {require(owner&&state.equals("COMPLETED")&&b.get("rating")==null&&a.amount()!=null&&a.amount()<=5,HttpStatus.CONFLICT);
@@ -755,11 +854,73 @@ public class WorkApi {
         boolean admin = "ADMIN".equals(u.role());
         require(owner || tech || admin, HttpStatus.FORBIDDEN);
         return db.queryForList("""
-            SELECT m.id, m.booking, m.sender, m.sender_name, m.sender_role, m.message, m.attachment_url, m.created_at
+            SELECT m.id, m.booking, m.sender, m.sender_name, m.sender_role, m.message, m.attachment_id, m.attachment_url, m.created_at
             FROM booking_message m
             WHERE m.booking = ?
             ORDER BY m.created_at ASC
             """, id);
+    }
+
+    @PostMapping(value = "/bookings/{id}/messages/attachment", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Map<String, Object> uploadAttachment(
+        @AuthenticationPrincipal OidcUser auth,
+        @PathVariable UUID id,
+        @RequestParam MultipartFile file
+    ) throws Exception {
+        var u = members.current(auth); dispatch.lock();
+        var rows = db.queryForList("SELECT customer, technician FROM booking WHERE id=?", id);
+        require(!rows.isEmpty(), HttpStatus.NOT_FOUND);
+        var b = rows.get(0);
+        boolean owner = Objects.equals(b.get("customer"), u.id());
+        boolean tech = Objects.equals(b.get("technician"), u.id());
+        boolean admin = "ADMIN".equals(u.role());
+        require(owner || tech || admin, HttpStatus.FORBIDDEN);
+
+        require(file != null && !file.isEmpty(), HttpStatus.BAD_REQUEST, "File is required");
+        require(file.getSize() <= 2097152, HttpStatus.PAYLOAD_TOO_LARGE, "Attachment size exceeds 2 MB");
+        String contentType = file.getContentType();
+        require(contentType != null && Set.of("image/jpeg", "image/png", "application/pdf").contains(contentType.toLowerCase()),
+            HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Only JPEG, PNG and PDF files are supported");
+
+        String filename = file.getOriginalFilename() != null ? file.getOriginalFilename().strip() : "attachment";
+        if (filename.length() > 100) filename = filename.substring(0, 100);
+
+        long attachmentId = db.queryForObject("""
+            INSERT INTO booking_attachment(booking, uploader, filename, content_type, size_bytes, bytes)
+            VALUES(?,?,?,?,?,?) RETURNING id
+            """, Long.class, id, u.id(), filename, contentType, (int) file.getSize(), file.getBytes());
+
+        String url = "/api/v1/work/bookings/" + id + "/messages/attachments/" + attachmentId;
+        return Map.of("id", attachmentId, "url", url, "filename", filename, "contentType", contentType, "size", file.getSize());
+    }
+
+    @GetMapping("/bookings/{id}/messages/attachments/{attachmentId}")
+    public ResponseEntity<byte[]> getAttachment(
+        @AuthenticationPrincipal OidcUser auth,
+        @PathVariable UUID id,
+        @PathVariable long attachmentId
+    ) {
+        var u = members.current(auth);
+        var rows = db.queryForList("SELECT customer, technician FROM booking WHERE id=?", id);
+        require(!rows.isEmpty(), HttpStatus.NOT_FOUND);
+        var b = rows.get(0);
+        boolean owner = Objects.equals(b.get("customer"), u.id());
+        boolean tech = Objects.equals(b.get("technician"), u.id());
+        boolean admin = "ADMIN".equals(u.role());
+        require(owner || tech || admin, HttpStatus.FORBIDDEN);
+
+        var attRows = db.queryForList("SELECT filename, content_type, bytes FROM booking_attachment WHERE id=? AND booking=?", attachmentId, id);
+        require(!attRows.isEmpty(), HttpStatus.NOT_FOUND);
+        var att = attRows.get(0);
+        String contentType = (String) att.get("content_type");
+        String filename = (String) att.get("filename");
+        byte[] bytes = (byte[]) att.get("bytes");
+
+        return ResponseEntity.ok()
+            .cacheControl(org.springframework.http.CacheControl.noStore())
+            .contentType(MediaType.parseMediaType(contentType))
+            .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + filename + "\"")
+            .body(bytes);
     }
 
     @PostMapping("/bookings/{id}/messages") @Transactional
@@ -772,10 +933,26 @@ public class WorkApi {
         boolean tech = Objects.equals(b.get("technician"), u.id());
         boolean admin = "ADMIN".equals(u.role());
         require(owner || tech || admin, HttpStatus.FORBIDDEN);
+
+        Long attId = msg.attachmentId();
+        String attUrl = msg.attachmentUrl();
+        if (attId != null) {
+            boolean validAtt = Boolean.TRUE.equals(db.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM booking_attachment WHERE id=? AND booking=?)",
+                Boolean.class, attId, id));
+            require(validAtt, HttpStatus.BAD_REQUEST, "Invalid attachment ID for this booking");
+            attUrl = "/api/v1/work/bookings/" + id + "/messages/attachments/" + attId;
+        } else if (attUrl != null && !attUrl.isBlank()) {
+            attUrl = attUrl.strip();
+            require(attUrl.startsWith("/api/v1/work/bookings/" + id + "/"), HttpStatus.BAD_REQUEST, "External attachment URLs are not permitted");
+        } else {
+            attUrl = null;
+        }
+
         long msgId = db.queryForObject("""
-            INSERT INTO booking_message(booking, sender, sender_name, sender_role, message, attachment_url)
-            VALUES(?,?,?,?,?,?) RETURNING id
-            """, Long.class, id, u.id(), u.name(), u.role(), msg.message().strip(), msg.attachmentUrl());
+            INSERT INTO booking_message(booking, sender, sender_name, sender_role, message, attachment_id, attachment_url)
+            VALUES(?,?,?,?,?,?,?) RETURNING id
+            """, Long.class, id, u.id(), u.name(), u.role(), msg.message().strip(), attId, attUrl);
         dispatch.event(id, "CHAT_MESSAGE", u.id());
         return Map.of("id", msgId, "status", "SENT");
     }
@@ -825,31 +1002,54 @@ public class WorkApi {
         require(owner || tech || admin, HttpStatus.FORBIDDEN);
 
         int amount = 0;
+        int alreadyVerified = db.queryForObject(
+            "SELECT COALESCE(SUM(amount), 0) FROM booking_payment WHERE booking=? AND status='VERIFIED'",
+            Integer.class, id);
         if (b.get("quote") != null) {
-            amount = (Integer) b.get("quote");
+            amount = Math.max(0, (Integer) b.get("quote") - alreadyVerified);
         } else if ("Puncture assistance".equals(b.get("service"))) {
-            amount = "Tube-type".equals(b.get("tyre")) ? (Integer) b.get("tube_price") : (Integer) b.get("price");
+            int p = "Tube-type".equals(b.get("tyre")) ? (Integer) b.get("tube_price") : (Integer) b.get("price");
+            amount = Math.max(0, p - alreadyVerified);
         } else if (b.get("inspection_fee") != null) {
-            amount = (Integer) b.get("inspection_fee");
+            amount = Math.max(0, (Integer) b.get("inspection_fee") - alreadyVerified);
         }
 
         String vpa = db.queryForObject(
-            "SELECT COALESCE((SELECT config_value FROM fixmate_operation_config WHERE config_key='company_upi_vpa'), 'fixmate@icici')",
+            "SELECT COALESCE((SELECT config_value FROM fixmate_operation_config WHERE config_key='company_upi_vpa'), '')",
             String.class);
+        String verifiedStr = db.queryForObject(
+            "SELECT COALESCE((SELECT config_value FROM fixmate_operation_config WHERE config_key='company_upi_verified'), 'false')",
+            String.class);
+        boolean verified = "true".equalsIgnoreCase(verifiedStr) && vpa != null && !vpa.isBlank();
+
+        if (!verified) {
+            return Map.of(
+                "enabled", false,
+                "verified", false,
+                "amount", amount,
+                "bookingId", id,
+                "message", "Company UPI payment is disabled pending founder VPA verification."
+            );
+        }
+
         String name = db.queryForObject(
             "SELECT COALESCE((SELECT config_value FROM fixmate_operation_config WHERE config_key='company_upi_name'), 'Fixmate Services')",
             String.class);
-
         String shortId = id.toString().substring(0, 8);
-        String intent = String.format("upi://pay?pa=%s&pn=%s&am=%d&tn=Fixmate+Booking+%s&cu=INR",
-            vpa, name.replace(" ", "+"), amount, shortId);
+        String intent = String.format("upi://pay?pa=%s&pn=%s&am=%d&tn=%s&cu=INR",
+            URLEncoder.encode(vpa, StandardCharsets.UTF_8),
+            URLEncoder.encode(name, StandardCharsets.UTF_8),
+            amount,
+            URLEncoder.encode("Fixmate Booking " + shortId, StandardCharsets.UTF_8));
 
         return Map.of(
+            "enabled", true,
+            "verified", true,
             "vpa", vpa,
             "payeeName", name,
             "amount", amount,
             "bookingId", id,
-            "intentUrl", intent
+            "upiUri", intent
         );
     }
 
@@ -859,7 +1059,7 @@ public class WorkApi {
         var rows = db.queryForList("""
             SELECT b.id, b.customer, b.technician, b.service, b.wheels, b.tyre, b.address, b.issue,
                    b.state, b.quote, b.quote_note, b.price, b.tube_price, b.inspection_fee,
-                   b.inspection_fee_waived, b.paid, b.payment_method, b.payment_ref, b.paid_at,
+                   b.inspection_fee_waived, b.inspection_fee_credit, b.paid, b.payment_method, b.payment_ref, b.paid_at,
                    b.created_at, c.name AS customer_name, t.name AS technician_name
             FROM booking b
             JOIN member c ON c.id = b.customer
@@ -872,10 +1072,35 @@ public class WorkApi {
         boolean tech = Objects.equals(b.get("technician"), u.id());
         boolean admin = "ADMIN".equals(u.role());
         require(owner || tech || admin, HttpStatus.FORBIDDEN);
-        require(Boolean.TRUE.equals(b.get("paid")), HttpStatus.CONFLICT);
+
+        var payments = db.queryForList("""
+            SELECT p.id, p.amount, p.method, p.payment_type, p.status, p.transaction_ref,
+                   p.recorded_at, p.verified_at, m.name AS collected_by_name, v.name AS verified_by_name
+            FROM booking_payment p
+            JOIN member m ON m.id = p.collected_by
+            LEFT JOIN member v ON v.id = p.verified_by
+            WHERE p.booking = ?
+            ORDER BY p.recorded_at DESC
+            """, id);
+
+        String paymentStatus;
+        if (Boolean.TRUE.equals(b.get("paid")) || payments.stream().anyMatch(p -> "VERIFIED".equals(p.get("status")))) {
+            paymentStatus = "VERIFIED";
+        } else if (payments.stream().anyMatch(p -> "COLLECTED_BY_TECHNICIAN".equals(p.get("status")))) {
+            paymentStatus = "COLLECTED_BY_TECHNICIAN";
+        } else if (payments.stream().anyMatch(p -> "PENDING_VERIFICATION".equals(p.get("status")))) {
+            paymentStatus = "PENDING_VERIFICATION";
+        } else if (payments.stream().anyMatch(p -> "REJECTED".equals(p.get("status")))) {
+            paymentStatus = "REJECTED";
+        } else {
+            paymentStatus = "UNPAID";
+        }
 
         List<Map<String, Object>> items = new ArrayList<>();
-        int total = 0;
+        int grossAmount = 0;
+        int feeCredit = Boolean.TRUE.equals(b.get("inspection_fee_waived")) && b.get("inspection_fee") != null
+            ? (Integer) b.get("inspection_fee") : 0;
+
         var quoteItems = db.queryForList("""
             SELECT i.item_type, i.description, i.quantity, i.unit_price, i.total_price
             FROM booking_quote q
@@ -886,30 +1111,39 @@ public class WorkApi {
 
         if (!quoteItems.isEmpty()) {
             items.addAll(quoteItems);
-            total = (Integer) b.get("quote");
+            grossAmount = (Integer) b.get("quote");
         } else if (b.get("quote") != null) {
             items.add(Map.of(
                 "description", b.get("quote_note") != null ? b.get("quote_note") : "Approved Service Work",
                 "quantity", 1,
+                "unitPrice", b.get("quote"),
                 "totalPrice", b.get("quote")
             ));
-            total = (Integer) b.get("quote");
+            grossAmount = (Integer) b.get("quote");
         } else if ("Puncture assistance".equals(b.get("service"))) {
             int p = "Tube-type".equals(b.get("tyre")) ? (Integer) b.get("tube_price") : (Integer) b.get("price");
             items.add(Map.of(
                 "description", "Puncture Assistance (" + b.get("wheels") + "W, " + b.get("tyre") + ")",
                 "quantity", 1,
+                "unitPrice", p,
                 "totalPrice", p
             ));
-            total = p;
-        } else if (b.get("inspection_fee") != null) {
+            grossAmount = p;
+        } else if (b.get("inspection_fee") != null && ((Integer) b.get("inspection_fee")) > 0) {
             items.add(Map.of(
-                "description", "On-site Diagnostic Inspection Fee",
+                "description", "On-site Diagnostic Inspection Fee (Disclosed Upfront)",
                 "quantity", 1,
+                "unitPrice", b.get("inspection_fee"),
                 "totalPrice", b.get("inspection_fee")
             ));
-            total = (Integer) b.get("inspection_fee");
+            grossAmount = (Integer) b.get("inspection_fee");
         }
+
+        int netTotal = grossAmount;
+        int verifiedPaid = db.queryForObject(
+            "SELECT COALESCE(SUM(amount), 0) FROM booking_payment WHERE booking=? AND status='VERIFIED'",
+            Integer.class, id);
+        int balanceDue = Math.max(0, netTotal - verifiedPaid);
 
         String shortId = id.toString().substring(0, 8).toUpperCase();
         String receiptNo = "FXM-RCP-2026-" + shortId;
@@ -923,9 +1157,15 @@ public class WorkApi {
         receipt.put("service", b.get("service"));
         receipt.put("address", b.get("address"));
         receipt.put("items", items);
-        receipt.put("totalAmount", total);
-        receipt.put("paymentMethod", b.get("payment_method") != null ? b.get("payment_method") : "CASH");
-        receipt.put("paymentRef", b.get("payment_ref"));
+        receipt.put("grossAmount", grossAmount);
+        receipt.put("inspectionFeeCredit", feeCredit);
+        receipt.put("totalAmount", netTotal);
+        receipt.put("amountPaid", verifiedPaid);
+        receipt.put("balanceDue", balanceDue);
+        receipt.put("paymentStatus", paymentStatus);
+        receipt.put("paymentMethod", b.get("payment_method") != null ? b.get("payment_method") : (payments.isEmpty() ? "UNSET" : payments.get(0).get("method")));
+        receipt.put("paymentRef", b.get("payment_ref") != null ? b.get("payment_ref") : (payments.isEmpty() ? null : payments.get(0).get("transaction_ref")));
+        receipt.put("payments", payments);
         receipt.put("companyName", "Fixmate Technologies Private Limited");
         receipt.put("companyAddress", "Hitech City, Hyderabad, Telangana 500081");
         return receipt;
@@ -935,17 +1175,21 @@ public class WorkApi {
     public Map<String, Object> getReconciliation(@AuthenticationPrincipal OidcUser auth) {
         var u = members.current(auth); role(u, "ADMIN");
         int totalCollected = db.queryForObject(
-            "SELECT COALESCE(SUM(amount), 0) FROM booking_payment", Integer.class);
+            "SELECT COALESCE(SUM(amount), 0) FROM booking_payment WHERE status='VERIFIED'", Integer.class);
         int cashCollected = db.queryForObject(
-            "SELECT COALESCE(SUM(amount), 0) FROM booking_payment WHERE method='CASH'", Integer.class);
+            "SELECT COALESCE(SUM(amount), 0) FROM booking_payment WHERE method='CASH' AND status='VERIFIED'", Integer.class);
         int upiCollected = db.queryForObject(
-            "SELECT COALESCE(SUM(amount), 0) FROM booking_payment WHERE method='COMPANY_UPI'", Integer.class);
-        int cashUnverified = db.queryForObject(
-            "SELECT COALESCE(SUM(amount), 0) FROM booking_payment WHERE method='CASH' AND status='COLLECTED'", Integer.class);
+            "SELECT COALESCE(SUM(amount), 0) FROM booking_payment WHERE method='COMPANY_UPI' AND status='VERIFIED'", Integer.class);
+        int pendingCashHandover = db.queryForObject(
+            "SELECT COALESCE(SUM(amount), 0) FROM booking_payment WHERE method='CASH' AND status='COLLECTED_BY_TECHNICIAN'", Integer.class);
+        int pendingUpiVerification = db.queryForObject(
+            "SELECT COALESCE(SUM(amount), 0) FROM booking_payment WHERE method='COMPANY_UPI' AND status='PENDING_VERIFICATION'", Integer.class);
+        int rejectedCount = db.queryForObject(
+            "SELECT count(*) FROM booking_payment WHERE status='REJECTED'", Integer.class);
 
         var payments = db.queryForList("""
             SELECT p.id, p.booking, p.amount, p.method, p.payment_type, p.status,
-                   p.transaction_ref, p.notes, p.recorded_at, p.verified_at,
+                   p.transaction_ref, p.notes, p.rejection_reason, p.recorded_at, p.verified_at,
                    m.name AS collected_by_name, v.name AS verified_by_name,
                    b.service, c.name AS customer_name
             FROM booking_payment p
@@ -961,7 +1205,9 @@ public class WorkApi {
                 "totalCollected", totalCollected,
                 "cashCollected", cashCollected,
                 "upiCollected", upiCollected,
-                "cashUnverified", cashUnverified
+                "pendingCashHandover", pendingCashHandover,
+                "pendingUpiVerification", pendingUpiVerification,
+                "rejectedPaymentsCount", rejectedCount
             ),
             "payments", payments
         );
@@ -970,15 +1216,59 @@ public class WorkApi {
     @PostMapping("/admin/payments/{id}/verify") @Transactional
     public void verifyPayment(@AuthenticationPrincipal OidcUser auth, @PathVariable long id, @RequestBody(required=false) PaymentVerification ver) {
         var admin = members.current(auth); role(admin, "ADMIN"); dispatch.lock();
+        var rows = db.queryForList("SELECT id, booking, amount, status, method FROM booking_payment WHERE id=? FOR UPDATE", id);
+        require(!rows.isEmpty(), HttpStatus.NOT_FOUND);
+        var p = rows.get(0);
+        String curStatus = (String) p.get("status");
+        require(!"VERIFIED".equals(curStatus), HttpStatus.CONFLICT, "Payment is already verified");
+        require(!"REJECTED".equals(curStatus), HttpStatus.CONFLICT, "Cannot verify a rejected payment");
+
+        String notes = ver != null && ver.notes() != null && !ver.notes().isBlank() ? ver.notes().strip() : null;
+        db.update("""
+            UPDATE booking_payment SET status='VERIFIED', verified_by=?, verified_at=now(), notes=COALESCE(?, notes)
+            WHERE id=?
+            """, admin.id(), notes, id);
+
+        UUID bookingId = (UUID) p.get("booking");
+        int totalVerified = db.queryForObject(
+            "SELECT COALESCE(SUM(amount), 0) FROM booking_payment WHERE booking=? AND status='VERIFIED'",
+            Integer.class, bookingId);
+        var b = db.queryForMap("SELECT quote, price, tube_price, tyre, inspection_fee, state FROM booking WHERE id=?", bookingId);
+        int expected = 0;
+        if (b.get("quote") != null) {
+            expected = (Integer) b.get("quote");
+        } else if ("Tube-type".equals(b.get("tyre")) && b.get("tube_price") != null) {
+            expected = (Integer) b.get("tube_price");
+        } else if (b.get("price") != null) {
+            expected = (Integer) b.get("price");
+        } else if (b.get("inspection_fee") != null) {
+            expected = (Integer) b.get("inspection_fee");
+        }
+
+        if (totalVerified >= expected) {
+            db.update("UPDATE booking SET paid=true, paid_at=now() WHERE id=?", bookingId);
+        }
+        dispatch.event(bookingId, "PAYMENT_VERIFIED", admin.id());
+    }
+
+    @PostMapping("/admin/payments/{id}/reject") @Transactional
+    public void rejectPayment(@AuthenticationPrincipal OidcUser auth, @PathVariable long id, @RequestBody(required=false) PaymentRejection rej) {
+        var admin = members.current(auth); role(admin, "ADMIN"); dispatch.lock();
         var rows = db.queryForList("SELECT id, booking, status FROM booking_payment WHERE id=? FOR UPDATE", id);
         require(!rows.isEmpty(), HttpStatus.NOT_FOUND);
         var p = rows.get(0);
-        require(!"VERIFIED".equals(p.get("status")), HttpStatus.CONFLICT);
+        String curStatus = (String) p.get("status");
+        require(!"VERIFIED".equals(curStatus), HttpStatus.CONFLICT, "Cannot reject an already verified payment");
+        require(!"REJECTED".equals(curStatus), HttpStatus.CONFLICT, "Payment is already rejected");
+
+        String reason = rej != null && rej.reason() != null && !rej.reason().isBlank() ? rej.reason().strip() : "Payment rejected by operations";
         db.update("""
-            UPDATE booking_payment SET status='VERIFIED', verified_by=?, verified_at=now()
+            UPDATE booking_payment SET status='REJECTED', rejection_reason=?, verified_by=?, verified_at=now()
             WHERE id=?
-            """, admin.id(), id);
+            """, reason, admin.id(), id);
+
         UUID bookingId = (UUID) p.get("booking");
-        dispatch.event(bookingId, "PAYMENT_VERIFIED", admin.id());
+        db.update("UPDATE booking SET paid=false, paid_at=NULL WHERE id=?", bookingId);
+        dispatch.event(bookingId, "PAYMENT_REJECTED", admin.id());
     }
 }

@@ -66,6 +66,8 @@ class QuotationInspectionTest {
     }
 
     @BeforeEach @AfterEach void cleanup() {
+        db.update("UPDATE fixmate_operation_config SET config_value='false' WHERE config_key='inspection_fee_approved'");
+        db.update("UPDATE fixmate_operation_config SET config_value='0' WHERE config_key LIKE 'inspection_fee_%'");
         db.update("DELETE FROM booking_payment WHERE booking IN (SELECT id FROM booking WHERE address LIKE '%Quote-Test%')");
         db.update("DELETE FROM booking_quote_item WHERE quote_id IN (SELECT id FROM booking_quote WHERE booking IN (SELECT id FROM booking WHERE address LIKE '%Quote-Test%'))");
         db.update("DELETE FROM booking_quote WHERE booking IN (SELECT id FROM booking WHERE address LIKE '%Quote-Test%')");
@@ -95,14 +97,23 @@ class QuotationInspectionTest {
         return bookingId;
     }
 
-    @Test void inspectionFeePopulatedOnTechnicianArrivalForApplianceRepair() throws Exception {
-        UUID acBooking = createArrivedBooking("quote-cust-1", "quote-tech-1", "AC repair");
+    @Test void inspectionFeeRemainsZeroWhenUnapprovedAndPopulatesWhenFounderApproves() throws Exception {
+        // Default: unapproved inspection fee schedule -> fee defaults to 0
+        UUID acBooking1 = createArrivedBooking("quote-cust-1a", "quote-tech-1a", "AC repair");
+        Integer fee1 = db.queryForObject("SELECT inspection_fee FROM booking WHERE id=?", Integer.class, acBooking1);
+        assertNotNull(fee1);
+        assertEquals(0, fee1, "Diagnostic inspection fee must remain 0 while inspection_fee_approved is false");
 
-        Integer inspectionFee = db.queryForObject("SELECT inspection_fee FROM booking WHERE id=?", Integer.class, acBooking);
-        assertNotNull(inspectionFee, "Inspection fee must be populated upon arrival");
-        assertEquals(199, inspectionFee, "AC repair standard inspection fee should match configured threshold (199)");
+        // When founder approves inspection fee schedule
+        db.update("UPDATE fixmate_operation_config SET config_value='true' WHERE config_key='inspection_fee_approved'");
+        db.update("UPDATE fixmate_operation_config SET config_value='199' WHERE config_key='inspection_fee_ac'");
 
-        Boolean feeWaived = db.queryForObject("SELECT inspection_fee_waived FROM booking WHERE id=?", Boolean.class, acBooking);
+        UUID acBooking2 = createArrivedBooking("quote-cust-1b", "quote-tech-1b", "AC repair");
+        Integer fee2 = db.queryForObject("SELECT inspection_fee FROM booking WHERE id=?", Integer.class, acBooking2);
+        assertNotNull(fee2);
+        assertEquals(199, fee2, "AC repair standard inspection fee should match founder-approved configured amount (199)");
+
+        Boolean feeWaived = db.queryForObject("SELECT inspection_fee_waived FROM booking WHERE id=?", Boolean.class, acBooking2);
         assertFalse(feeWaived, "Inspection fee is not waived prior to quotation approval");
     }
 
@@ -151,6 +162,37 @@ class QuotationInspectionTest {
         assertEquals(450, lineItems.get(0).get("total_price"));
     }
 
+    @Test void quotationValidationRejectsInvalidQuantitiesAndNegativePrices() throws Exception {
+        UUID bookingId = createArrivedBooking("quote-cust-val", "quote-tech-val", "Vehicle repair");
+
+        // Invalid quantity (0)
+        var badQty = Map.of(
+            "action", "quote",
+            "amount", 500,
+            "note", "Invalid qty",
+            "items", List.of(Map.of("description", "Brake pad", "type", "PART", "quantity", 0, "unitPrice", 500))
+        );
+        assertEquals(400, postAction("quote-tech-val", "/bookings/" + bookingId, badQty));
+
+        // Negative unit price (-100)
+        var badPrice = Map.of(
+            "action", "quote",
+            "amount", 100,
+            "note", "Negative price",
+            "items", List.of(Map.of("description", "Clutch wire", "type", "PART", "quantity", 1, "unitPrice", -100))
+        );
+        assertEquals(400, postAction("quote-tech-val", "/bookings/" + bookingId, badPrice));
+
+        // Mismatched amount
+        var mismatched = Map.of(
+            "action", "quote",
+            "amount", 999,
+            "note", "Sum is 500, not 999",
+            "items", List.of(Map.of("description", "Brake cable", "type", "PART", "quantity", 1, "unitPrice", 500))
+        );
+        assertEquals(400, postAction("quote-tech-val", "/bookings/" + bookingId, mismatched));
+    }
+
     @Test void quotationRevisionAndApprovalFlow() throws Exception {
         UUID bookingId = createArrivedBooking("quote-cust-3", "quote-tech-3", "TV repair");
 
@@ -191,6 +233,10 @@ class QuotationInspectionTest {
     }
 
     @Test void customerDeclinesQuoteAndSettlesOnInspectionFee() throws Exception {
+        // Approve inspection fee for washing machine
+        db.update("UPDATE fixmate_operation_config SET config_value='true' WHERE config_key='inspection_fee_approved'");
+        db.update("UPDATE fixmate_operation_config SET config_value='199' WHERE config_key='inspection_fee_washing_machine'");
+
         UUID bookingId = createArrivedBooking("quote-cust-4", "quote-tech-4", "Washing machine repair");
 
         // Technician quotes 3500 for drum bearing overhaul
@@ -209,14 +255,21 @@ class QuotationInspectionTest {
         );
         assertEquals(200, postAction("quote-tech-4", "/bookings/" + bookingId, payPayload));
 
-        // Booking marked COMPLETED and paid
-        String finalState = db.queryForObject("SELECT state FROM booking WHERE id=?", String.class, bookingId);
-        assertEquals("COMPLETED", finalState);
-
-        Boolean paid = db.queryForObject("SELECT paid FROM booking WHERE id=?", Boolean.class, bookingId);
-        assertTrue(paid);
-
+        // Technician cash collection records status COLLECTED_BY_TECHNICIAN
+        String paymentStatus = db.queryForObject("SELECT status FROM booking_payment WHERE booking=?", String.class, bookingId);
+        assertEquals("COLLECTED_BY_TECHNICIAN", paymentStatus);
         String paymentType = db.queryForObject("SELECT payment_type FROM booking_payment WHERE booking=?", String.class, bookingId);
         assertEquals("INSPECTION_FEE", paymentType);
+
+        // Booking remains unverified (paid = false) until operations verifies handover
+        Boolean paidBefore = db.queryForObject("SELECT paid FROM booking WHERE id=?", Boolean.class, bookingId);
+        assertFalse(paidBefore, "Cash collection by technician is unverified until admin confirms handover");
+
+        // Admin verifies the collection
+        long paymentId = db.queryForObject("SELECT id FROM booking_payment WHERE booking=?", Long.class, bookingId);
+        assertEquals(200, postAction("owner", "/admin/payments/" + paymentId + "/verify", Map.of("notes", "Cash received at office")));
+
+        Boolean paidAfter = db.queryForObject("SELECT paid FROM booking WHERE id=?", Boolean.class, bookingId);
+        assertTrue(paidAfter, "Booking marked paid after admin verification");
     }
 }

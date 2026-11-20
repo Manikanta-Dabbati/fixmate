@@ -109,7 +109,7 @@ class MigrationUpgradeTest {
             assertTrue(result.success, "Clean V1-V9 migration must succeed");
             assertEquals(9, result.migrationsExecuted, "Expected exactly 9 migrations executed from clean baseline");
 
-            for (String tbl : List.of("booking_quote", "booking_quote_item", "booking_message", "booking_payment")) {
+            for (String tbl : List.of("booking_quote", "booking_quote_item", "booking_attachment", "booking_message", "booking_payment")) {
                 Boolean exists = db.queryForObject("""
                     SELECT EXISTS(
                         SELECT 1 FROM information_schema.tables
@@ -119,10 +119,77 @@ class MigrationUpgradeTest {
                 assertTrue(exists, tbl + " table must exist in V9");
             }
 
+            String feeApproved = db.queryForObject(
+                "SELECT config_value FROM " + schema + ".fixmate_operation_config WHERE config_key='inspection_fee_approved'",
+                String.class);
+            assertEquals("false", feeApproved, "Diagnostic inspection fee must be disabled by default until founder approved");
+
             Integer fee = db.queryForObject(
                 "SELECT config_value::integer FROM " + schema + ".fixmate_operation_config WHERE config_key='inspection_fee_default'",
                 Integer.class);
-            assertEquals(199, fee);
+            assertEquals(0, fee, "Default inspection fee must be 0 until explicitly approved");
+
+            String upiVerified = db.queryForObject(
+                "SELECT config_value FROM " + schema + ".fixmate_operation_config WHERE config_key='company_upi_verified'",
+                String.class);
+            assertEquals("false", upiVerified, "Company UPI receiving account must be unverified by default");
+
+            String upiVpa = db.queryForObject(
+                "SELECT config_value FROM " + schema + ".fixmate_operation_config WHERE config_key='company_upi_vpa'",
+                String.class);
+            assertEquals("", upiVpa, "Company receiving VPA must not contain invented production credentials");
+        } finally {
+            db.execute("SET search_path TO public");
+            db.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+        }
+    }
+
+    @Test void upgradeFromV8ToV9AppliesCleanlyAndPreservesHistoricalData() {
+        String schema = "flyway_upgrade_v8_v9_test";
+        db.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+        db.execute("CREATE SCHEMA " + schema);
+        try {
+            db.execute("SET search_path TO " + schema + ", public");
+            Flyway v8Flyway = Flyway.configure()
+                .dataSource(dataSource)
+                .schemas(schema)
+                .locations("classpath:db/migration")
+                .target("8")
+                .load();
+            var v8Result = v8Flyway.migrate();
+            assertTrue(v8Result.success, "Baseline up to V8 must succeed");
+
+            // Seed sample member and booking in V8
+            long techId = db.queryForObject(
+                "INSERT INTO " + schema + ".member(issuer,subject,name,role) VALUES('https://id.test','v8-tech','Tech','TECHNICIAN') RETURNING id",
+                Long.class);
+            long custId = db.queryForObject(
+                "INSERT INTO " + schema + ".member(issuer,subject,name,role) VALUES('https://id.test','v8-cust','Cust','CUSTOMER') RETURNING id",
+                Long.class);
+            UUID testBookingId = UUID.randomUUID();
+            db.update(
+                "INSERT INTO " + schema + ".booking(id,customer,service,wheels,tyre,lat,lon,address,issue,state,technician) " +
+                "VALUES(?,?,'AC repair',2,'Unknown',17.4,78.4,'Hitech City','Cooling failure','WORKING',?)",
+                testBookingId, custId, techId);
+
+            // Apply V9 migration
+            Flyway v9Flyway = Flyway.configure()
+                .dataSource(dataSource)
+                .schemas(schema)
+                .locations("classpath:db/migration")
+                .target("9")
+                .load();
+            var v9Result = v9Flyway.migrate();
+            assertTrue(v9Result.success, "V9 migration on top of V8 must succeed");
+            assertEquals(1, v9Result.migrationsExecuted);
+
+            // Verify historical booking retained state and acquired V9 columns
+            String state = db.queryForObject("SELECT state FROM " + schema + ".booking WHERE id=?", String.class, testBookingId);
+            assertEquals("WORKING", state);
+            Boolean feeWaived = db.queryForObject("SELECT inspection_fee_waived FROM " + schema + ".booking WHERE id=?", Boolean.class, testBookingId);
+            assertFalse(feeWaived);
+            Integer feeCredit = db.queryForObject("SELECT inspection_fee_credit FROM " + schema + ".booking WHERE id=?", Integer.class, testBookingId);
+            assertEquals(0, feeCredit);
         } finally {
             db.execute("SET search_path TO public");
             db.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");

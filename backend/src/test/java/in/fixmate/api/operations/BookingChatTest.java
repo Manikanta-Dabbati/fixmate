@@ -12,6 +12,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
@@ -69,6 +70,7 @@ class BookingChatTest {
         db.update("DELETE FROM booking_payment WHERE booking IN (SELECT id FROM booking WHERE address LIKE '%Chat-Test%')");
         db.update("DELETE FROM booking_quote_item WHERE quote_id IN (SELECT id FROM booking_quote WHERE booking IN (SELECT id FROM booking WHERE address LIKE '%Chat-Test%'))");
         db.update("DELETE FROM booking_quote WHERE booking IN (SELECT id FROM booking WHERE address LIKE '%Chat-Test%')");
+        db.update("DELETE FROM booking_attachment WHERE booking IN (SELECT id FROM booking WHERE address LIKE '%Chat-Test%')");
         db.update("DELETE FROM booking_message WHERE booking IN (SELECT id FROM booking WHERE address LIKE '%Chat-Test%')");
         db.update("DELETE FROM booking_event WHERE booking IN (SELECT id FROM booking WHERE address LIKE '%Chat-Test%')");
         db.update("UPDATE visit_slot SET booking=NULL WHERE booking IN (SELECT id FROM booking WHERE address LIKE '%Chat-Test%')");
@@ -94,8 +96,21 @@ class BookingChatTest {
     @Test void customerAndTechnicianCanChatOnAssignedBooking() throws Exception {
         UUID bookingId = createAssignedBooking("chat-cust-1", "chat-tech-1", "AC repair");
 
-        // Customer sends first message
-        var custMsg = Map.of("message", "Please bring a tall ladder for outdoor AC unit", "attachmentUrl", "https://img.test/ladder.jpg");
+        // Customer uploads photo attachment
+        MockMultipartFile file = new MockMultipartFile("file", "ac_unit.jpg", "image/jpeg", "image bytes".getBytes());
+        String uploadJson = mvc.perform(multipart(API + "/bookings/" + bookingId + "/messages/attachment")
+                .file(file).with(user("chat-cust-1")).with(csrf()))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        Map<String, Object> uploadData = json.readValue(uploadJson, Map.class);
+        long attachmentId = ((Number) uploadData.get("id")).longValue();
+        String expectedUrl = (String) uploadData.get("url");
+
+        // Customer sends first message with attachment
+        var custMsg = Map.of(
+            "message", "Please bring a tall ladder for outdoor AC unit",
+            "attachmentId", attachmentId
+        );
         int res1 = postAction("chat-cust-1", "/bookings/" + bookingId + "/messages", custMsg);
         assertEquals(200, res1);
 
@@ -114,11 +129,53 @@ class BookingChatTest {
         assertEquals("chat-cust-1", messages.get(0).get("sender_name"));
         assertEquals("CUSTOMER", messages.get(0).get("sender_role"));
         assertEquals("Please bring a tall ladder for outdoor AC unit", messages.get(0).get("message"));
-        assertEquals("https://img.test/ladder.jpg", messages.get(0).get("attachment_url"));
+        assertEquals(expectedUrl, messages.get(0).get("attachment_url"));
 
         assertEquals("chat-tech-1", messages.get(1).get("sender_name"));
         assertEquals("TECHNICIAN", messages.get(1).get("sender_role"));
         assertEquals("Ladder confirmed. Leaving in 10 minutes.", messages.get(1).get("message"));
+
+        // Participant can download the attachment
+        byte[] downloaded = mvc.perform(get(expectedUrl).with(user("chat-tech-1")))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Content-Type", "image/jpeg"))
+            .andReturn().getResponse().getContentAsByteArray();
+        assertEquals("image bytes", new String(downloaded));
+    }
+
+    @Test void attachmentSecurityAndValidation() throws Exception {
+        UUID bookingId = createAssignedBooking("chat-cust-sec", "chat-tech-sec", "TV repair");
+
+        // 1. Rejects arbitrary external attachment URLs
+        var evilMsg = Map.of("message", "Check this link", "attachmentUrl", "https://malicious.test/exploit.jpg");
+        assertEquals(400, postAction("chat-cust-sec", "/bookings/" + bookingId + "/messages", evilMsg));
+
+        // 2. Rejects unsupported MIME type (e.g. text/html)
+        MockMultipartFile htmlFile = new MockMultipartFile("file", "index.html", "text/html", "<h1>test</h1>".getBytes());
+        mvc.perform(multipart(API + "/bookings/" + bookingId + "/messages/attachment")
+                .file(htmlFile).with(user("chat-cust-sec")).with(csrf()))
+            .andExpect(status().isUnsupportedMediaType());
+
+        // 3. Rejects file exceeding 2 MB
+        byte[] oversized = new byte[2097152 + 1];
+        MockMultipartFile largeFile = new MockMultipartFile("file", "huge.jpg", "image/jpeg", oversized);
+        mvc.perform(multipart(API + "/bookings/" + bookingId + "/messages/attachment")
+                .file(largeFile).with(user("chat-cust-sec")).with(csrf()))
+            .andExpect(status().isPayloadTooLarge());
+
+        // 4. Upload valid PDF
+        MockMultipartFile pdf = new MockMultipartFile("file", "estimate.pdf", "application/pdf", "%PDF-1.4".getBytes());
+        String pdfUploadJson = mvc.perform(multipart(API + "/bookings/" + bookingId + "/messages/attachment")
+                .file(pdf).with(user("chat-cust-sec")).with(csrf()))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        Map<String, Object> pdfData = json.readValue(pdfUploadJson, Map.class);
+        String pdfUrl = (String) pdfData.get("url");
+
+        // 5. Unauthorized third-party cannot download the attachment
+        mvc.perform(get(API+"/dashboard").with(user("chat-other-cust"))).andExpect(status().isOk());
+        mvc.perform(get(pdfUrl).with(user("chat-other-cust")))
+            .andExpect(status().isForbidden());
     }
 
     @Test void adminCanMonitorAndPostMessagesOnAnyBooking() throws Exception {

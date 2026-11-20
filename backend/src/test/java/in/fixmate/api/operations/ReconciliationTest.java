@@ -66,9 +66,12 @@ class ReconciliationTest {
     }
 
     @BeforeEach @AfterEach void cleanup() {
+        db.update("UPDATE fixmate_operation_config SET config_value='false' WHERE config_key='company_upi_verified'");
+        db.update("UPDATE fixmate_operation_config SET config_value='' WHERE config_key='company_upi_vpa'");
         db.update("DELETE FROM booking_payment WHERE booking IN (SELECT id FROM booking WHERE address LIKE '%Recon-Test%')");
         db.update("DELETE FROM booking_quote_item WHERE quote_id IN (SELECT id FROM booking_quote WHERE booking IN (SELECT id FROM booking WHERE address LIKE '%Recon-Test%'))");
         db.update("DELETE FROM booking_quote WHERE booking IN (SELECT id FROM booking WHERE address LIKE '%Recon-Test%')");
+        db.update("DELETE FROM booking_attachment WHERE booking IN (SELECT id FROM booking WHERE address LIKE '%Recon-Test%')");
         db.update("DELETE FROM booking_message WHERE booking IN (SELECT id FROM booking WHERE address LIKE '%Recon-Test%')");
         db.update("DELETE FROM booking_event WHERE booking IN (SELECT id FROM booking WHERE address LIKE '%Recon-Test%')");
         db.update("UPDATE visit_slot SET booking=NULL WHERE booking IN (SELECT id FROM booking WHERE address LIKE '%Recon-Test%')");
@@ -83,7 +86,7 @@ class ReconciliationTest {
         long techId = createTechnician("recon-tech-1");
         approveSkill(techId, "Puncture assistance", 2, false);
 
-        // Booking 1: Cash 250
+        // Booking 1: Cash 250 collected by technician (pending handover)
         UUID b1 = UUID.randomUUID();
         db.update("""
             INSERT INTO booking(id, customer, service, wheels, tyre, lat, lon, address, issue, state, price, tube_price, technician)
@@ -91,13 +94,25 @@ class ReconciliationTest {
             """, b1, custId, techId);
         postAction("recon-tech-1", "/bookings/" + b1, Map.of("action", "pay", "amount", 250, "method", "CASH"));
 
-        // Booking 2: UPI 500
+        // Enable verified company UPI for Booking 2
+        db.update("UPDATE fixmate_operation_config SET config_value='fixmate@verifiedbank' WHERE config_key='company_upi_vpa'");
+        db.update("UPDATE fixmate_operation_config SET config_value='true' WHERE config_key='company_upi_verified'");
+
+        // Booking 2: UPI 500 submitted by customer (pending verification)
         UUID b2 = UUID.randomUUID();
         db.update("""
             INSERT INTO booking(id, customer, service, wheels, tyre, lat, lon, address, issue, state, quote, quote_note, technician)
             VALUES(?, ?, 'Vehicle repair', 2, 'Tubeless', 17.3850, 78.4867, 'Recon-Test 2', 'Clutch wire', 'WORKING', 500, 'Clutch wire', ?)
             """, b2, custId, techId);
-        postAction("recon-cust-1", "/bookings/" + b2, Map.of("action", "pay", "amount", 500, "method", "COMPANY_UPI", "paymentRef", "UTR999"));
+        postAction("recon-cust-1", "/bookings/" + b2, Map.of("action", "pay", "amount", 500, "method", "COMPANY_UPI", "paymentRef", "UTR999123"));
+
+        // Booking 3: Admin records verified payment of 300
+        UUID b3 = UUID.randomUUID();
+        db.update("""
+            INSERT INTO booking(id, customer, service, wheels, tyre, lat, lon, address, issue, state, price, tube_price, technician)
+            VALUES(?, ?, 'Puncture assistance', 2, 'Tubeless', 17.3850, 78.4867, 'Recon-Test 3', 'Flat', 'WORKING', 150, 200, ?)
+            """, b3, custId, techId);
+        postAction("owner", "/bookings/" + b3, Map.of("action", "paid", "amount", 150, "method", "CASH"));
 
         // Admin queries reconciliation
         String reconJson = mvc.perform(get(API + "/admin/reconciliation").with(user("owner")))
@@ -106,16 +121,16 @@ class ReconciliationTest {
 
         Map<String, Object> recon = json.readValue(reconJson, Map.class);
         Map<String, Object> summary = (Map<String, Object>) recon.get("summary");
-        assertTrue(((Number) summary.get("totalCollected")).intValue() >= 750);
-        assertTrue(((Number) summary.get("cashCollected")).intValue() >= 250);
-        assertTrue(((Number) summary.get("upiCollected")).intValue() >= 500);
-        assertTrue(((Number) summary.get("cashUnverified")).intValue() >= 250);
+        assertTrue(((Number) summary.get("totalCollected")).intValue() >= 150, "Verified total collected should include admin verified payments");
+        assertTrue(((Number) summary.get("cashCollected")).intValue() >= 150, "Verified cash collected should reflect verified cash");
+        assertTrue(((Number) summary.get("pendingCashHandover")).intValue() >= 250, "Pending cash handover should track technician cash");
+        assertTrue(((Number) summary.get("pendingUpiVerification")).intValue() >= 500, "Pending UPI verification should track customer UTR submissions");
 
         List<Map<String, Object>> payments = (List<Map<String, Object>>) recon.get("payments");
         assertFalse(payments.isEmpty());
     }
 
-    @Test void adminCanVerifyTechnicianCashCollection() throws Exception {
+    @Test void adminCanVerifyAndRejectPayments() throws Exception {
         mvc.perform(get(API+"/dashboard").with(user("recon-cust-2"))).andExpect(status().isOk());
         long custId = db.queryForObject("SELECT id FROM member WHERE subject=?", Long.class, "recon-cust-2");
         long techId = createTechnician("recon-tech-2");
@@ -124,13 +139,13 @@ class ReconciliationTest {
         UUID b = UUID.randomUUID();
         db.update("""
             INSERT INTO booking(id, customer, service, wheels, tyre, lat, lon, address, issue, state, price, tube_price, technician)
-            VALUES(?, ?, 'Puncture assistance', 2, 'Tubeless', 17.3850, 78.4867, 'Recon-Test 3', 'Tyre puncture', 'WORKING', 150, 200, ?)
+            VALUES(?, ?, 'Puncture assistance', 2, 'Tubeless', 17.3850, 78.4867, 'Recon-Test 4', 'Tyre puncture', 'WORKING', 150, 200, ?)
             """, b, custId, techId);
         postAction("recon-tech-2", "/bookings/" + b, Map.of("action", "pay", "amount", 150, "method", "CASH"));
 
         long paymentId = db.queryForObject("SELECT id FROM booking_payment WHERE booking=?", Long.class, b);
         String initialStatus = db.queryForObject("SELECT status FROM booking_payment WHERE id=?", String.class, paymentId);
-        assertEquals("COLLECTED", initialStatus);
+        assertEquals("COLLECTED_BY_TECHNICIAN", initialStatus);
 
         // Admin verifies the cash handover
         int verifyRes = postAction("owner", "/admin/payments/" + paymentId + "/verify", Map.of("notes", "Cash received at office"));
@@ -140,6 +155,11 @@ class ReconciliationTest {
         assertEquals("VERIFIED", verifiedStatus);
         Long verifiedBy = db.queryForObject("SELECT verified_by FROM booking_payment WHERE id=?", Long.class, paymentId);
         assertNotNull(verifiedBy);
+
+        // Verifying again returns 409
+        assertEquals(409, postAction("owner", "/admin/payments/" + paymentId + "/verify", Map.of()));
+        // Rejecting already verified payment returns 409
+        assertEquals(409, postAction("owner", "/admin/payments/" + paymentId + "/reject", Map.of("reason", "Cannot reject verified")));
     }
 
     @Test void nonAdminUsersCannotAccessReconciliationOrVerifyPayments() throws Exception {
@@ -150,10 +170,12 @@ class ReconciliationTest {
         mvc.perform(get(API + "/admin/reconciliation").with(user("recon-cust-3")))
             .andExpect(status().isForbidden());
         assertEquals(403, postAction("recon-cust-3", "/admin/payments/1/verify", Map.of()));
+        assertEquals(403, postAction("recon-cust-3", "/admin/payments/1/reject", Map.of()));
 
         // Technician forbidden
         mvc.perform(get(API + "/admin/reconciliation").with(user("recon-tech-3")))
             .andExpect(status().isForbidden());
         assertEquals(403, postAction("recon-tech-3", "/admin/payments/1/verify", Map.of()));
+        assertEquals(403, postAction("recon-tech-3", "/admin/payments/1/reject", Map.of()));
     }
 }
