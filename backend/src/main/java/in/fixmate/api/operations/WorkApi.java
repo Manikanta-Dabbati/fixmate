@@ -23,6 +23,8 @@ public class WorkApi {
     record Shift(@NotBlank String service,@Min(2) @Max(4) int wheels,boolean tube,
         @NotNull @DecimalMin("-90") @DecimalMax("90") Double lat,@NotNull @DecimalMin("-180") @DecimalMax("180") Double lon) {}
     record Action(@NotBlank String action,Long technician,@Min(1) @Max(1000000) Integer amount,@Size(max=500) String note) {}
+    record SkillRequest(@NotBlank String service,@Min(2) @Max(4) int wheels,boolean tube) {}
+    record SkillReview(@NotBlank String action,@Size(max=500) String note) {}
     private final Slots slots; private final Members members;
     private final Dispatch dispatch;
     private final JdbcTemplate db;
@@ -38,8 +40,103 @@ public class WorkApi {
         var jobs=db.queryForList("SELECT "+COLUMNS+" FROM booking b LEFT JOIN member t ON t.id=b.technician WHERE "+filter+" ORDER BY b.created_at DESC LIMIT 100",
             u.role().equals("ADMIN")?new Object[0]:new Object[]{u.id()});
         var staff=u.role().equals("ADMIN")?db.queryForList("SELECT id,name,role,subject FROM member ORDER BY id DESC LIMIT 500"):List.of();
-        return Map.of("user",u,"jobs",jobs,"members",staff,"csrf",csrf.getToken(),"services",SERVICES,
+        var skills=u.role().equals("TECHNICIAN")
+            ?db.queryForList("SELECT id,service,wheels,tube,status FROM technician_skill WHERE technician=? ORDER BY id", u.id())
+            :List.of();
+        return Map.of("user",u,"jobs",jobs,"members",staff,"csrf",csrf.getToken(),"services",SERVICES,"skills",skills,
             "online",!db.queryForList("SELECT 1 FROM availability WHERE technician=? AND updated_at>now()-interval '30 minutes'",u.id()).isEmpty());
+    }
+
+    @GetMapping("/skills")
+    public List<Map<String,Object>> mySkills(@AuthenticationPrincipal OidcUser auth){
+        var u=members.current(auth);
+        return db.queryForList("""
+            SELECT s.id, s.service, s.wheels, s.tube, s.status, s.approved_at, s.created_at, s.updated_at,
+                   a.name AS approved_by_name
+            FROM technician_skill s
+            LEFT JOIN member a ON a.id = s.approved_by
+            WHERE s.technician = ?
+            ORDER BY s.created_at
+            """, u.id());
+    }
+
+    @PostMapping("/skills") @Transactional
+    public Map<String,Object> requestSkill(@AuthenticationPrincipal OidcUser auth, @Valid @RequestBody SkillRequest req){
+        var u=members.current(auth); role(u,"TECHNICIAN"); require(SERVICES.contains(req.service()),HttpStatus.BAD_REQUEST);
+        dispatch.lock();
+        var existing=db.queryForList("SELECT id, status FROM technician_skill WHERE technician=? AND service=?", u.id(), req.service());
+        long skillId;
+        if(existing.isEmpty()){
+            skillId=db.queryForObject("""
+                INSERT INTO technician_skill(technician,service,wheels,tube,status)
+                VALUES(?,?,?,?,'PENDING')
+                RETURNING id
+                """, Long.class, u.id(), req.service(), req.wheels(), req.tube());
+        } else {
+            String currentStatus=(String)existing.get(0).get("status");
+            skillId=((Number)existing.get(0).get("id")).longValue();
+            if("APPROVED".equals(currentStatus)||"PENDING".equals(currentStatus)){
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Skill already " + currentStatus.toLowerCase());
+            }
+            db.update("""
+                UPDATE technician_skill SET status='PENDING', wheels=?, tube=?, updated_at=now()
+                WHERE id=?
+                """, req.wheels(), req.tube(), skillId);
+        }
+        db.update("INSERT INTO technician_skill_event(skill,technician,action,actor) VALUES(?,?,?,?)",
+            skillId, u.id(), "REQUESTED", u.id());
+        return Map.of("id", skillId, "status", "PENDING");
+    }
+
+    @GetMapping("/admin/skills")
+    public List<Map<String,Object>> listSkills(@AuthenticationPrincipal OidcUser auth, @RequestParam(required=false) String status){
+        role(members.current(auth),"ADMIN");
+        boolean hasStatus = status != null && !status.isBlank();
+        String filter = hasStatus ? " WHERE s.status = ?" : "";
+        Object[] params = hasStatus ? new Object[]{status.toUpperCase()} : new Object[0];
+        return db.queryForList("""
+            SELECT s.id, s.technician, t.name AS technician_name, t.subject AS technician_subject,
+                   s.service, s.wheels, s.tube, s.status, s.approved_by, a.name AS approved_by_name,
+                   s.approved_at, s.created_at, s.updated_at
+            FROM technician_skill s
+            JOIN member t ON t.id = s.technician
+            LEFT JOIN member a ON a.id = s.approved_by
+            """ + filter + " ORDER BY s.updated_at DESC", params);
+    }
+
+    @PostMapping("/admin/skills/{id}/review") @Transactional
+    public void reviewSkill(@AuthenticationPrincipal OidcUser auth, @PathVariable long id, @Valid @RequestBody SkillReview review){
+        var admin=members.current(auth); role(admin,"ADMIN"); dispatch.lock();
+        var rows=db.queryForList("SELECT * FROM technician_skill WHERE id=? FOR UPDATE", id);
+        require(!rows.isEmpty(), HttpStatus.NOT_FOUND);
+        var skill=rows.get(0);
+        long techId=((Number)skill.get("technician")).longValue();
+        String currentStatus=(String)skill.get("status");
+        String action=review.action().toLowerCase();
+        switch(action){
+            case "approve" -> {
+                require("PENDING".equals(currentStatus)||"REJECTED".equals(currentStatus), HttpStatus.CONFLICT);
+                db.update("UPDATE technician_skill SET status='APPROVED', approved_by=?, approved_at=now(), updated_at=now() WHERE id=?",
+                    admin.id(), id);
+            }
+            case "reject" -> {
+                require("PENDING".equals(currentStatus), HttpStatus.CONFLICT);
+                db.update("UPDATE technician_skill SET status='REJECTED', approved_by=?, approved_at=now(), updated_at=now() WHERE id=?",
+                    admin.id(), id);
+            }
+            case "suspend" -> {
+                require("APPROVED".equals(currentStatus), HttpStatus.CONFLICT);
+                db.update("UPDATE technician_skill SET status='SUSPENDED', updated_at=now() WHERE id=?", id);
+            }
+            case "reinstate" -> {
+                require("SUSPENDED".equals(currentStatus), HttpStatus.CONFLICT);
+                db.update("UPDATE technician_skill SET status='APPROVED', approved_by=?, approved_at=now(), updated_at=now() WHERE id=?",
+                    admin.id(), id);
+            }
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid review action: " + review.action());
+        }
+        db.update("INSERT INTO technician_skill_event(skill,technician,action,actor) VALUES(?,?,?,?)",
+            id, techId, action.toUpperCase(), admin.id());
     }
 
     @PostMapping("/technicians/{id}")
@@ -59,11 +156,16 @@ public class WorkApi {
         require(removed==1,HttpStatus.CONFLICT);
         db.update("DELETE FROM availability WHERE technician=?",id);
         db.update("DELETE FROM visit_slot WHERE technician=? AND booking IS NULL",id);
+        db.update("UPDATE technician_skill SET status='SUSPENDED', updated_at=now() WHERE technician=?",id);
     }
 
     @PutMapping("/availability") @Transactional
     public void available(@AuthenticationPrincipal OidcUser auth,@Valid @RequestBody Shift s){
         var u=members.current(auth);role(u,"TECHNICIAN");require(SERVICES.contains(s.service),HttpStatus.BAD_REQUEST);
+        boolean qualified = Boolean.TRUE.equals(db.queryForObject("""
+            SELECT EXISTS(SELECT 1 FROM technician_skill WHERE technician=? AND service=? AND status='APPROVED' AND wheels>=? AND (tube OR NOT ?))
+            """, Boolean.class, u.id(), s.service, s.wheels, s.tube));
+        require(qualified, HttpStatus.FORBIDDEN);
         db.update("""
             INSERT INTO availability(technician,service,wheels,tube,lat,lon) VALUES(?,?,?,?,?,?)
             ON CONFLICT(technician) DO UPDATE SET service=excluded.service,wheels=excluded.wheels,tube=excluded.tube,
@@ -114,8 +216,9 @@ public class WorkApi {
                 var at=preferred==null?OffsetDateTime.now():preferred;
                 require(Boolean.TRUE.equals(db.queryForObject("""
                     SELECT EXISTS(SELECT 1 FROM availability WHERE technician=? AND service=? AND updated_at>now()-interval '30 minutes')
+                    AND EXISTS(SELECT 1 FROM technician_skill WHERE technician=? AND service=? AND status='APPROVED' AND wheels>=?)
                     AND NOT fixmate_technician_busy(?,?,?)
-                    """,Boolean.class,a.technician,b.get("service"),a.technician,at,id)),HttpStatus.CONFLICT);
+                    """,Boolean.class,a.technician,b.get("service"),a.technician,b.get("service"),b.get("wheels"),a.technician,at,id)),HttpStatus.CONFLICT);
                 if(preferred!=null&&preferred.isAfter(OffsetDateTime.now().plusMinutes(15))){
                     // A commitment more than a quarter of an hour away belongs on the technician's
                     // calendar, not in the immediate queue. Reserving a slot of its own keeps the

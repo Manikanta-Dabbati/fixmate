@@ -33,8 +33,10 @@ class Dispatch {
     }
     void offer(UUID id) {
         var candidates=db.queryForList("""
-            SELECT a.technician FROM availability a JOIN booking b ON b.id=?
-            WHERE a.service=b.service AND a.wheels>=b.wheels AND (a.tube OR b.tyre='Tubeless')
+            SELECT a.technician FROM availability a
+            JOIN booking b ON b.id=?
+            JOIN technician_skill s ON s.technician=a.technician AND s.service=b.service AND s.status='APPROVED'
+            WHERE s.wheels>=b.wheels AND (s.tube OR b.tyre='Tubeless')
             AND a.updated_at > now()-interval '30 minutes'
             AND NOT(a.technician=ANY(b.attempted))
             AND NOT fixmate_technician_busy(a.technician,now(),b.id)

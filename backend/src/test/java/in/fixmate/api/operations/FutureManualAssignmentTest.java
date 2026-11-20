@@ -72,15 +72,25 @@ class FutureManualAssignmentTest {
         assertEquals(200,action("owner","/technicians/"+id,Map.of()));
         return id;
     }
+    private void approveSkill(String subject, String service, int wheels, boolean tube) {
+        long id=db.queryForObject("SELECT id FROM member WHERE subject=?",Long.class,subject);
+        db.update("""
+            INSERT INTO technician_skill(technician,service,wheels,tube,status,approved_at)
+            VALUES(?,?,?,?,'APPROVED',now())
+            ON CONFLICT(technician,service) DO UPDATE SET wheels=excluded.wheels,tube=excluded.tube,status='APPROVED'
+            """, id, service, wheels, tube);
+    }
     private void online(String subject,String service) throws Exception {
         online(subject,service,4);
     }
     private void online(String subject,String service,int wheels) throws Exception {
+        approveSkill(subject,service,wheels,true);
         mvc.perform(put(API+"/availability").with(user(subject)).with(csrf()).contentType("application/json")
             .content(json.writeValueAsBytes(Map.of("service",service,"wheels",wheels,"tube",true,
                 "lat",17.4,"lon",78.4)))).andExpect(status().isOk());
     }
     private UUID publishSlot(String subject,String service,OffsetDateTime starts) throws Exception {
+        approveSkill(subject,service,4,true);
         assertEquals(200,action(subject,"/slots",Map.of("service",service,"starts",starts.toString(),
             "wheels",4,"lat",17.4,"lon",78.4)));
         return db.queryForObject("""
@@ -343,6 +353,9 @@ class FutureManualAssignmentTest {
         String tech = unique("fma-tech");
         long techId = technician(tech);
         online(tech,requestedService,shiftWheels);
+        if (!requestedService.equals(publishedService)) {
+            approveSkill(tech, publishedService, slotWheels, true);
+        }
         OffsetDateTime starts = future(0);
         assertEquals(200,action(tech,"/slots",Map.of("service",publishedService,"starts",starts.toString(),
             "wheels",slotWheels,"lat",slotLatitude,"lon",78.4)));

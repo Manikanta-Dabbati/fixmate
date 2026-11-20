@@ -21,6 +21,13 @@ $required = [ordered]@{
             "bookingPhotoAccessUsesCurrentRoleAndAssignment(PhotoViewer) viewer=$viewer"
         }
     )
+    'in.fixmate.api.operations.TechnicianSkillTest' = @(
+        'technicianCanRequestMultipleSkills'
+        'pendingSkillIsNotEligibleForDispatchOrSlotBooking'
+        'adminCanApproveSkillAndEnableDispatch'
+        'adminCanSuspendSkillWhileOtherApprovedSkillsRemainUsable'
+        'authorizationEnforcedOnSkillManagement'
+    )
     'in.fixmate.api.operations.TechnicianCapacityTest' = @(
         'immediateDispatchSkipsTechnicianCommittedToNearbyScheduledVisit'
         'manualAssignmentRejectsTechnicianCommittedToNearbyScheduledVisit'
