@@ -44,31 +44,48 @@ class Dispatch {
     void event(UUID id,String state,Long actor) {
         db.update("INSERT INTO booking_event(booking,state,actor) VALUES(?,?,?)",id,state,actor);
     }
+
+    private java.util.List<Long> findCandidates(UUID id, double maxRadiusKm) {
+        return db.queryForList("""
+            SELECT a.technician FROM availability a
+            JOIN booking b ON b.id=?
+            JOIN technician_skill s ON s.technician=a.technician AND s.service=b.service AND s.status='APPROVED'
+            WHERE s.wheels>=b.wheels
+            AND (b.service <> 'Puncture assistance' OR s.tube OR b.tyre='Tubeless')
+            AND a.updated_at > now()-interval '30 minutes'
+            AND NOT(a.technician=ANY(b.attempted))
+            AND NOT fixmate_technician_busy(a.technician,now(),b.id)
+            AND 111*sqrt(power(a.lat-b.lat,2)+power((a.lon-b.lon)*cos(radians(b.lat)),2))<=?
+            ORDER BY power(a.lat-b.lat,2)+power((a.lon-b.lon)*cos(radians(b.lat)),2),
+            (SELECT avg(rating) FROM booking WHERE technician=a.technician) DESC NULLS LAST,a.technician LIMIT 1
+            """, Long.class, id, maxRadiusKm);
+    }
+
     void offer(UUID id) {
         var bookingRows = db.queryForList("SELECT service, preferred FROM booking WHERE id=?", id);
         if (bookingRows.isEmpty()) return;
         boolean isScheduled = bookingRows.get(0).get("preferred") != null;
-        int timeoutSecs = isScheduled ? (int)scheduledOfferTimeout.toSeconds() : (int)urgentOfferTimeout.toSeconds();
+        if (isScheduled) {
+            db.update("UPDATE booking SET state='UNAVAILABLE',technician=NULL,expires=NULL WHERE id=?", id);
+            event(id, "UNAVAILABLE", null);
+            return;
+        }
 
-        var candidates=db.queryForList("""
-            SELECT a.technician FROM availability a
-            JOIN booking b ON b.id=?
-            JOIN technician_skill s ON s.technician=a.technician AND s.service=b.service AND s.status='APPROVED'
-            WHERE s.wheels>=b.wheels AND (s.tube OR b.tyre='Tubeless')
-            AND a.updated_at > now()-interval '30 minutes'
-            AND NOT(a.technician=ANY(b.attempted))
-            AND NOT fixmate_technician_busy(a.technician,now(),b.id)
-            AND 111*sqrt(power(a.lat-b.lat,2)+power((a.lon-b.lon)*cos(radians(b.lat)),2))<=15
-            ORDER BY power(a.lat-b.lat,2)+power((a.lon-b.lon)*cos(radians(b.lat)),2),
-            (SELECT avg(rating) FROM booking WHERE technician=a.technician) DESC NULLS LAST,a.technician LIMIT 1
-            """,Long.class,id);
-        if(candidates.isEmpty()) {
-            db.update("UPDATE booking SET state='UNAVAILABLE',technician=NULL,expires=NULL WHERE id=?",id);
-            event(id,"UNAVAILABLE",null);
+        int timeoutSecs = (int)getUrgentOfferTimeout().toSeconds();
+
+        // Progressive search radius: initial 15 km, expanding up to 25 km
+        var candidates = findCandidates(id, 15.0);
+        if (candidates.isEmpty()) {
+            candidates = findCandidates(id, 25.0);
+        }
+
+        if (candidates.isEmpty()) {
+            db.update("UPDATE booking SET state='UNAVAILABLE',technician=NULL,expires=NULL WHERE id=?", id);
+            event(id, "UNAVAILABLE", null);
         } else {
-            long tech=candidates.get(0);
-            db.update("UPDATE booking SET state='OFFERED',technician=?,attempted=array_append(attempted,?::bigint),expires=clock_timestamp()+make_interval(secs => ?) WHERE id=?",tech,tech,timeoutSecs,id);
-            event(id,"OFFERED",null);
+            long tech = candidates.get(0);
+            db.update("UPDATE booking SET state='OFFERED',technician=?,attempted=array_append(attempted,?::bigint),expires=clock_timestamp()+make_interval(secs => ?) WHERE id=?", tech, tech, timeoutSecs, id);
+            event(id, "OFFERED", null);
         }
     }
     @Scheduled(fixedDelay=5000) @Transactional

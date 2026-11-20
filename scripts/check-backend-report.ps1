@@ -1,7 +1,7 @@
 # Verify this Maven invocation. Print case names and counts only, never XML properties or test logs.
 [CmdletBinding()]
 param(
-    [string]$ReportDirectory = (Join-Path $PSScriptRoot '../backend/target/surefire-reports'),
+    [string]$ReportDirectory = $(if ($PSScriptRoot) { Join-Path $PSScriptRoot '../backend/target/surefire-reports' } else { 'backend/target/surefire-reports' }),
     [string]$RunId = $env:FIXMATE_TEST_RUN_ID
 )
 $ErrorActionPreference = 'Stop'
@@ -40,6 +40,19 @@ $required = [ordered]@{
         'declinedScheduledOfferFreesSlotAndAdvances'
         'expiredScheduledOfferCannotBeAcceptedAndFreesSlot'
         'durationAwareCapacityRejectsOverlappingAppointment'
+    )
+    'in.fixmate.api.operations.UnifiedDispatchTest' = @(
+        'immediateDispatchWorksAcrossAllServicesWith120sTimeout'
+        'progressiveSearchRadiusExpandsFrom15kmTo25km'
+        'declinedOfferAdvancesAcrossProgressiveRadius'
+        'exhaustedCandidatesAcrossOperatingAreaMarksBookingUnavailable'
+        'tyreRequirementEnforcedOnlyOnPunctureAssistance'
+    )
+    'in.fixmate.api.operations.OperationsEscalationTest' = @(
+        'adminCanViewEscalatedBookingsQueue'
+        'adminCanRedispatchUnavailableBooking'
+        'authorizationEnforcedOnEscalationEndpoints'
+        'dashboardIncludesEscalationsCountForAdmin'
     )
     'in.fixmate.api.operations.TechnicianCapacityTest' = @(
         'immediateDispatchSkipsTechnicianCommittedToNearbyScheduledVisit'

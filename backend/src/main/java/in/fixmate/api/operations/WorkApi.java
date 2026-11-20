@@ -19,7 +19,8 @@ public class WorkApi {
     static final List<String> SERVICES=List.of("Puncture assistance","Vehicle repair","AC repair","TV repair","Washing machine repair");
     record Request(@NotNull UUID id,@NotBlank String service,@Min(2) @Max(4) int wheels,@NotBlank String tyre,
         @NotNull @DecimalMin("-90") @DecimalMax("90") Double lat,@NotNull @DecimalMin("-180") @DecimalMax("180") Double lon,
-        @NotBlank @Size(max=200) String address,@NotBlank @Size(max=1200) String issue,@Future OffsetDateTime preferred, UUID slot) {}
+        @NotBlank @Size(max=200) String address,@NotBlank @Size(max=1200) String issue,@Future OffsetDateTime preferred, UUID slot,
+        Boolean dispatch, String mode) {}
     record Shift(@NotBlank String service,@Min(2) @Max(4) int wheels,boolean tube,
         @NotNull @DecimalMin("-90") @DecimalMax("90") Double lat,@NotNull @DecimalMin("-180") @DecimalMax("180") Double lon) {}
     record Action(@NotBlank String action,Long technician,@Min(1) @Max(1000000) Integer amount,@Size(max=500) String note) {}
@@ -44,8 +45,12 @@ public class WorkApi {
         var skills=u.role().equals("TECHNICIAN")
             ?db.queryForList("SELECT id,service,wheels,tube,status FROM technician_skill WHERE technician=? ORDER BY id", u.id())
             :List.of();
+        int escalationsCount = u.role().equals("ADMIN")
+            ? db.queryForObject("SELECT count(*) FROM booking WHERE state='UNAVAILABLE' OR array_length(attempted, 1) >= 2", Integer.class)
+            : 0;
         return Map.of("user",u,"jobs",jobs,"members",staff,"csrf",csrf.getToken(),"services",SERVICES,"skills",skills,
-            "online",!db.queryForList("SELECT 1 FROM availability WHERE technician=? AND updated_at>now()-interval '30 minutes'",u.id()).isEmpty());
+            "online",!db.queryForList("SELECT 1 FROM availability WHERE technician=? AND updated_at>now()-interval '30 minutes'",u.id()).isEmpty(),
+            "escalationsCount", escalationsCount);
     }
 
     @GetMapping("/skills")
@@ -160,6 +165,34 @@ public class WorkApi {
         db.update("UPDATE technician_skill SET status='SUSPENDED', updated_at=now() WHERE technician=?",id);
     }
 
+    @GetMapping("/admin/escalations")
+    public List<Map<String,Object>> escalations(@AuthenticationPrincipal OidcUser auth){
+        var u=members.current(auth); role(u,"ADMIN");
+        return db.queryForList("""
+            SELECT b.id, b.service, b.wheels, b.tyre, b.address, b.lat, b.lon, b.issue,
+                   b.preferred, b.state, b.technician,
+                   coalesce(array_length(b.attempted, 1), 0) AS attempted_count,
+                   b.created_at, m.name AS customer_name
+            FROM booking b
+            JOIN member m ON m.id = b.customer
+            WHERE b.state = 'UNAVAILABLE' OR array_length(b.attempted, 1) >= 2
+            ORDER BY b.created_at DESC LIMIT 100
+            """);
+    }
+
+    @PostMapping("/admin/bookings/{id}/redispatch") @Transactional
+    public void redispatch(@AuthenticationPrincipal OidcUser auth, @PathVariable UUID id){
+        var u=members.current(auth); role(u,"ADMIN");
+        dispatch.lock();
+        var rows = db.queryForList("SELECT state FROM booking WHERE id=? FOR UPDATE", id);
+        require(!rows.isEmpty(), HttpStatus.NOT_FOUND);
+        String state = (String)rows.get(0).get("state");
+        require(List.of("UNAVAILABLE", "REQUESTED").contains(state), HttpStatus.CONFLICT);
+        db.update("UPDATE booking SET state='REQUESTED', attempted='{}', technician=NULL, expires=NULL WHERE id=?", id);
+        dispatch.event(id, "REDISPATCHED", u.id());
+        dispatch.offer(id);
+    }
+
     @PutMapping("/availability") @Transactional
     public void available(@AuthenticationPrincipal OidcUser auth,@Valid @RequestBody Shift s){
         var u=members.current(auth);role(u,"TECHNICIAN");require(SERVICES.contains(s.service),HttpStatus.BAD_REQUEST);
@@ -229,7 +262,14 @@ public class WorkApi {
             INSERT INTO booking(id,customer,service,wheels,tyre,lat,lon,address,issue,preferred,state,price,tube_price)
             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING
             """,r.id,u.id(),r.service,r.wheels,r.tyre,r.lat,r.lon,r.address.strip(),r.issue.strip(),r.preferred,"REQUESTED",roadside?price:null,roadside?price+50:null);
-        if(inserted==1){dispatch.event(r.id,"REQUESTED",u.id());if(roadside)dispatch.offer(r.id); else if(r.slot!=null)slots.reserve(r.slot,r.id,r.service,r.wheels,r.lat,r.lon);}
+        if(inserted==1){
+            dispatch.event(r.id,"REQUESTED",u.id());
+            if(r.slot!=null){
+                slots.reserve(r.slot,r.id,r.service,r.wheels,r.lat,r.lon);
+            } else if(roadside || Boolean.TRUE.equals(r.dispatch()) || "immediate".equalsIgnoreCase(r.mode()) || "book_now".equalsIgnoreCase(r.mode())) {
+                dispatch.offer(r.id);
+            }
+        }
         else require(Boolean.TRUE.equals(db.queryForObject("SELECT customer=? FROM booking WHERE id=?",Boolean.class,u.id(),r.id)),HttpStatus.CONFLICT);
         return r.id;
     }
