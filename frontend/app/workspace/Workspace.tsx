@@ -14,20 +14,235 @@ type Board={
   user:Member;jobs:Job[];members:Member[];services:string[];csrf:string;online:boolean;
   escalationsCount?:number;delaysCount?:number;skills?:SkillItem[];pendingSkills?:SkillItem[];
 };
-type TrackingData={
-  id:string;state:string;trackingActive:boolean;lat:number|null;lon:number|null;
-  customerLat:number;customerLon:number;recordedAt:string|null;stale:boolean;
-  distanceMeters:number;etaMinutes:number;etaStatus:string;technicianName:string;
+type TrackingData = {
+  bookingId?: string;
+  state: string;
+  trackingActive: boolean;
+  message?: string;
+  technicianName?: string;
+  distanceKm?: number;
+  eta?: string;
+  locationAvailable?: boolean;
+  destination?: {
+    lat: number;
+    lon: number;
+    address?: string;
+  };
+  technicianLocation?: {
+    lat: number;
+    lon: number;
+    accuracy?: number;
+    recordedAt?: string;
+    fresh?: boolean;
+  };
+  lat?: number | null;
+  lon?: number | null;
+  customerLat?: number;
+  customerLon?: number;
+  recordedAt?: string | null;
+  stale?: boolean;
+  distanceMeters?: number;
+  etaMinutes?: number;
+  etaStatus?: string;
 };
 
-const api="/api/v1/work";
-const labels:Record<string,string>={
-  SCHEDULED:"Slot confirmed",REQUESTED:"Awaiting review",OFFERED:"Finding a technician",
-  ASSIGNED:"Technician assigned",ENROUTE:"Technician on the way",ARRIVED:"Technician arrived",
-  QUOTED:"Quote awaiting approval",WORKING:"Work in progress",COMPLETED:"Completed",
-  CANCELLED:"Cancelled",UNAVAILABLE:"No technician available"
+const api = "/api/v1/work";
+const labels: Record<string, string> = {
+  SCHEDULED: "Slot confirmed", REQUESTED: "Awaiting review", OFFERED: "Finding a technician",
+  ASSIGNED: "Technician assigned", ENROUTE: "Technician on the way", ARRIVED: "Technician arrived",
+  QUOTED: "Quote awaiting approval", WORKING: "Work in progress", COMPLETED: "Completed",
+  CANCELLED: "Cancelled", UNAVAILABLE: "No technician available"
 };
-const vehicle=["Two-wheeler","Three-wheeler","Four-wheeler"];
+const vehicle = ["Two-wheeler", "Three-wheeler", "Four-wheeler"];
+
+type LeafletMapInstance = {
+  setView: (center: [number, number], zoom: number) => LeafletMapInstance;
+  fitBounds: (bounds: unknown, options?: unknown) => void;
+  invalidateSize: () => void;
+  remove: () => void;
+};
+type LeafletMarker = {
+  addTo: (map: LeafletMapInstance) => LeafletMarker;
+  bindPopup: (content: string) => LeafletMarker;
+  setLatLng: (latlng: [number, number]) => LeafletMarker;
+  setIcon: (icon: unknown) => LeafletMarker;
+};
+type LeafletPolyline = {
+  addTo: (map: LeafletMapInstance) => LeafletPolyline;
+  setLatLngs: (latlngs: [number, number][]) => LeafletPolyline;
+};
+type LeafletGlobal = {
+  map: (el: HTMLElement, options?: unknown) => LeafletMapInstance;
+  tileLayer: (url: string, options?: unknown) => { addTo: (map: LeafletMapInstance) => void };
+  divIcon: (options: unknown) => unknown;
+  marker: (latlng: [number, number], options?: unknown) => LeafletMarker;
+  polyline: (latlngs: [number, number][], options?: unknown) => LeafletPolyline;
+  latLngBounds: (points: [number, number][]) => unknown;
+};
+declare global {
+  interface Window {
+    L?: LeafletGlobal;
+  }
+}
+
+function LeafletMap({
+  customerLat,
+  customerLon,
+  technicianLat,
+  technicianLon,
+  technicianName,
+  stale
+}: {
+  customerLat: number;
+  customerLon: number;
+  technicianLat: number | null;
+  technicianLon: number | null;
+  technicianName: string;
+  stale: boolean;
+}) {
+  const mapContainerRef = useRef<HTMLDivElement>(null);
+  const mapInstanceRef = useRef<LeafletMapInstance | null>(null);
+  const destMarkerRef = useRef<LeafletMarker | null>(null);
+  const techMarkerRef = useRef<LeafletMarker | null>(null);
+  const polylineRef = useRef<LeafletPolyline | null>(null);
+  const [leafletLoaded, setLeafletLoaded] = useState(() => typeof window !== "undefined" && Boolean(window.L));
+
+  useEffect(() => {
+    if (typeof window === "undefined" || window.L) return;
+    if (!document.getElementById("leaflet-css")) {
+      const link = document.createElement("link");
+      link.id = "leaflet-css";
+      link.rel = "stylesheet";
+      link.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+      document.head.appendChild(link);
+    }
+    let script = document.getElementById("leaflet-js") as HTMLScriptElement;
+    const onLoad = () => setLeafletLoaded(true);
+    if (!script) {
+      script = document.createElement("script");
+      script.id = "leaflet-js";
+      script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+      script.async = true;
+      script.addEventListener("load", onLoad);
+      document.body.appendChild(script);
+    } else {
+      script.addEventListener("load", onLoad);
+    }
+    return () => {
+      script?.removeEventListener("load", onLoad);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!leafletLoaded || !mapContainerRef.current) return;
+    const L = window.L;
+    if (!L) return;
+
+    if (!mapInstanceRef.current) {
+      const initialLat = customerLat || 17.3850;
+      const initialLon = customerLon || 78.4867;
+      const map = L.map(mapContainerRef.current, {
+        zoomControl: true,
+        attributionControl: true
+      }).setView([initialLat, initialLon], 13);
+
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>'
+      }).addTo(map);
+
+      mapInstanceRef.current = map;
+      setTimeout(() => { map.invalidateSize(); }, 250);
+    }
+
+    const map = mapInstanceRef.current;
+    if (!map) return;
+
+    // Destination Marker (Customer)
+    const destIcon = L.divIcon({
+      className: "fixmate-dest-pin",
+      html: '<div style="background:#145945;color:white;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.35);font-size:15px;border:2px solid white;font-weight:bold;">⚑</div>',
+      iconSize: [30, 30],
+      iconAnchor: [15, 15],
+      popupAnchor: [0, -15]
+    });
+
+    if (!destMarkerRef.current) {
+      destMarkerRef.current = L.marker([customerLat, customerLon], { icon: destIcon })
+        .addTo(map)
+        .bindPopup("<strong>Service Destination</strong><br/>Customer Location");
+    } else {
+      destMarkerRef.current.setLatLng([customerLat, customerLon]);
+    }
+
+    // Technician Marker
+    if (technicianLat != null && technicianLon != null) {
+      const pinColor = stale ? "#d97706" : "#2563eb";
+      const techIcon = L.divIcon({
+        className: "fixmate-tech-pin",
+        html: `<div style="background:${pinColor};color:white;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.35);font-size:17px;border:2px solid white;">🛵</div>`,
+        iconSize: [32, 32],
+        iconAnchor: [16, 16],
+        popupAnchor: [0, -16]
+      });
+
+      if (!techMarkerRef.current) {
+        techMarkerRef.current = L.marker([technicianLat, technicianLon], { icon: techIcon })
+          .addTo(map)
+          .bindPopup(`<strong>${technicianName || "Technician"}</strong><br/>${stale ? "Location stale" : "Live Enroute"}`);
+      } else {
+        techMarkerRef.current.setLatLng([technicianLat, technicianLon]);
+        techMarkerRef.current.setIcon(techIcon);
+      }
+
+      if (!polylineRef.current) {
+        polylineRef.current = L.polyline([[technicianLat, technicianLon], [customerLat, customerLon]], {
+          color: "#2563eb",
+          weight: 3,
+          opacity: 0.75,
+          dashArray: "6, 8"
+        }).addTo(map);
+      } else {
+        polylineRef.current.setLatLngs([[technicianLat, technicianLon], [customerLat, customerLon]]);
+      }
+
+      try {
+        const bounds = L.latLngBounds([
+          [technicianLat, technicianLon],
+          [customerLat, customerLon]
+        ]);
+        map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
+      } catch {
+        // fallback
+      }
+    } else {
+      map.setView([customerLat, customerLon], 14);
+    }
+  }, [leafletLoaded, customerLat, customerLon, technicianLat, technicianLon, technicianName, stale]);
+
+  useEffect(() => {
+    return () => {
+      if (mapInstanceRef.current) {
+        mapInstanceRef.current.remove();
+        mapInstanceRef.current = null;
+        destMarkerRef.current = null;
+        techMarkerRef.current = null;
+        polylineRef.current = null;
+      }
+    };
+  }, []);
+
+  return (
+    <div style={{ position: "relative", width: "100%", height: "260px", borderRadius: "8px", overflow: "hidden", background: "#e8edea", border: "1px solid #c8d5cf" }}>
+      {!leafletLoaded && (
+        <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#64736f", fontSize: "13px" }}>
+          Loading interactive map…
+        </div>
+      )}
+      <div ref={mapContainerRef} style={{ width: "100%", height: "100%" }} />
+    </div>
+  );
+}
 
 function TrackingView({jobId}:{jobId:string}){
   const [tracking,setTracking]=useState<TrackingData|null>(null);
@@ -52,43 +267,46 @@ function TrackingView({jobId}:{jobId:string}){
 
   if(trackError)return <p className="notice">{trackError}</p>;
   if(!tracking)return <p><small>Connecting to technician live GPS…</small></p>;
-  if(!tracking.trackingActive)return <p><small>Tracking not active.</small></p>;
+  if(!tracking.trackingActive)return <p><small>{tracking.message||"Tracking not active."}</small></p>;
 
-  const distKm=tracking.distanceMeters>=0?(tracking.distanceMeters/1000).toFixed(1):null;
+  const techLat=tracking.technicianLocation?.lat??tracking.lat??null;
+  const techLon=tracking.technicianLocation?.lon??tracking.lon??null;
+  const destLat=tracking.destination?.lat??tracking.customerLat??17.3850;
+  const destLon=tracking.destination?.lon??tracking.customerLon??78.4867;
+  const isStale=tracking.technicianLocation?(!tracking.technicianLocation.fresh):(tracking.stale??false);
+  const recordedAt=tracking.technicianLocation?.recordedAt??tracking.recordedAt??null;
+  const distKm=tracking.distanceKm!=null?tracking.distanceKm:(tracking.distanceMeters!=null?Number((tracking.distanceMeters/1000).toFixed(1)):null);
+  const techName=tracking.technicianName||"Assigned technician";
 
   return (
     <div className="tracking-card">
       <div className="tracking-header">
         <strong>Live Technician Tracking</strong>
-        <span className={`tracking-badge ${tracking.stale?"badge-stale":"badge-live"}`}>
-          {tracking.stale?"Signal weak / location stale":"● Live GPS"}
+        <span className={`tracking-badge ${isStale?"badge-stale":"badge-live"}`}>
+          {isStale?"Signal weak / location stale":"● Live GPS"}
         </span>
       </div>
-      <p>Technician: <strong>{tracking.technicianName||"Assigned technician"}</strong></p>
-      {distKm&&<p>Distance remaining: <strong>{distKm} km</strong></p>}
+      <p>Technician: <strong>{techName}</strong></p>
+      {distKm!=null&&<p>Distance remaining: <strong>~{distKm} km</strong> (straight-line geodesic)</p>}
       <p>
-        Estimated arrival: <strong>{tracking.etaMinutes>=0?`~${tracking.etaMinutes} mins`:"Calculating…"}</strong>{" "}
-        <small style={{color:"#64736f"}}>(live conditions apply)</small>
+        Estimated arrival: <strong>{tracking.etaMinutes!=null&&tracking.etaMinutes>=0?`~${tracking.etaMinutes} mins`:tracking.eta||"Live road routing not configured"}</strong>
       </p>
-      <div style={{marginTop:"10px",background:"#f0f4f2",padding:"12px",borderRadius:"8px",textAlign:"center"}}>
-        <svg viewBox="0 0 300 70" width="100%" height="70" style={{maxWidth:"320px",display:"inline-block"}}>
-          <line x1="40" y1="35" x2="260" y2="35" stroke="#b2c2bd" strokeWidth="3" strokeDasharray="5,5"/>
-          <circle cx="260" cy="35" r="14" fill="#145945"/>
-          <text x="260" y="39" fill="white" fontSize="11" textAnchor="middle" fontWeight="bold">⚑</text>
-          <text x="260" y="62" fill="#183d32" fontSize="10" textAnchor="middle">Destination</text>
-          {tracking.lat&&tracking.lon?(
-            <g>
-              <circle cx="90" cy="35" r="12" fill={tracking.stale?"#d97706":"#22c55e"}/>
-              <text x="90" y="39" fill="white" fontSize="11" textAnchor="middle">🛵</text>
-              <text x="90" y="62" fill="#183d32" fontSize="10" textAnchor="middle">Technician</text>
-            </g>
-          ):(
-            <text x="140" y="39" fill="#64736f" fontSize="11" textAnchor="middle">Acquiring GPS…</text>
-          )}
-        </svg>
-        <div>
+
+      <div style={{marginTop:"10px"}}>
+        <LeafletMap
+          customerLat={destLat}
+          customerLon={destLon}
+          technicianLat={techLat}
+          technicianLon={techLon}
+          technicianName={techName}
+          stale={isStale}
+        />
+        <div style={{marginTop:"6px",display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:"6px"}}>
           <small style={{color:"#71817e"}}>
-            {tracking.recordedAt?`Last ping: ${new Date(tracking.recordedAt).toLocaleTimeString()}`:"Awaiting first GPS ping"}
+            {recordedAt?`Last GPS ping: ${new Date(recordedAt).toLocaleTimeString()}`:"Awaiting first GPS ping from technician…"}
+          </small>
+          <small style={{color:"#71817e"}}>
+            <span style={{color:isStale?"#d97706":"#2563eb",fontWeight:"bold"}}>🛵 Technician</span> &nbsp;|&nbsp; <span style={{color:"#145945",fontWeight:"bold"}}>⚑ Destination</span>
           </small>
         </div>
       </div>
