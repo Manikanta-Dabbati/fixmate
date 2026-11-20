@@ -594,9 +594,9 @@ public class WorkApi {
                 require(!Boolean.TRUE.equals(b.get("paid")), HttpStatus.CONFLICT, "Booking is already paid and verified");
 
                 int pendingCount = db.queryForObject(
-                    "SELECT count(*) FROM booking_payment WHERE booking=? AND status='PENDING_VERIFICATION'",
+                    "SELECT count(*) FROM booking_payment WHERE booking=? AND status IN ('PENDING_VERIFICATION', 'COLLECTED_BY_TECHNICIAN')",
                     Integer.class, id);
-                require(pendingCount == 0, HttpStatus.CONFLICT, "A payment submission is already pending verification");
+                require(pendingCount == 0, HttpStatus.CONFLICT, "A payment submission is already pending verification or collected by technician");
 
                 int alreadyVerified = db.queryForObject(
                     "SELECT COALESCE(SUM(amount), 0) FROM booking_payment WHERE booking=? AND status='VERIFIED'",
@@ -1140,10 +1140,16 @@ public class WorkApi {
         }
 
         int netTotal = grossAmount;
+        int customerPaid = db.queryForObject(
+            "SELECT COALESCE(SUM(amount), 0) FROM booking_payment WHERE booking=? AND status IN ('VERIFIED', 'COLLECTED_BY_TECHNICIAN')",
+            Integer.class, id);
         int verifiedPaid = db.queryForObject(
             "SELECT COALESCE(SUM(amount), 0) FROM booking_payment WHERE booking=? AND status='VERIFIED'",
             Integer.class, id);
-        int balanceDue = Math.max(0, netTotal - verifiedPaid);
+        int pendingHandover = db.queryForObject(
+            "SELECT COALESCE(SUM(amount), 0) FROM booking_payment WHERE booking=? AND status='COLLECTED_BY_TECHNICIAN'",
+            Integer.class, id);
+        int balanceDue = Math.max(0, netTotal - customerPaid);
 
         String shortId = id.toString().substring(0, 8).toUpperCase();
         String receiptNo = "FXM-RCP-2026-" + shortId;
@@ -1160,9 +1166,13 @@ public class WorkApi {
         receipt.put("grossAmount", grossAmount);
         receipt.put("inspectionFeeCredit", feeCredit);
         receipt.put("totalAmount", netTotal);
-        receipt.put("amountPaid", verifiedPaid);
+        receipt.put("amountPaid", customerPaid);
+        receipt.put("customerPaid", customerPaid);
+        receipt.put("verifiedPaid", verifiedPaid);
+        receipt.put("pendingHandover", pendingHandover);
         receipt.put("balanceDue", balanceDue);
         receipt.put("paymentStatus", paymentStatus);
+        receipt.put("companyHandoverStatus", pendingHandover > 0 ? "PENDING_ADMIN_VERIFICATION" : (verifiedPaid > 0 ? "VERIFIED" : "NONE"));
         receipt.put("paymentMethod", b.get("payment_method") != null ? b.get("payment_method") : (payments.isEmpty() ? "UNSET" : payments.get(0).get("method")));
         receipt.put("paymentRef", b.get("payment_ref") != null ? b.get("payment_ref") : (payments.isEmpty() ? null : payments.get(0).get("transaction_ref")));
         receipt.put("payments", payments);

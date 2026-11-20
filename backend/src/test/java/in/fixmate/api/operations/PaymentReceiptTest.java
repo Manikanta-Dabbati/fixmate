@@ -124,14 +124,18 @@ class PaymentReceiptTest {
         String payStatus = db.queryForObject("SELECT status FROM booking_payment WHERE booking=?", String.class, bookingId);
         assertEquals("COLLECTED_BY_TECHNICIAN", payStatus);
 
-        // Digital receipt reflects cash collected at location pending handover
+        // Digital receipt reflects cash collected at location: customer balance due is 0, company handover pending
         String pendingReceiptJson = mvc.perform(get(API + "/bookings/" + bookingId + "/receipt").with(user("pay-cust-1")))
             .andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
         Map<String, Object> pendingReceipt = json.readValue(pendingReceiptJson, Map.class);
         assertEquals("COLLECTED_BY_TECHNICIAN", pendingReceipt.get("paymentStatus"));
-        assertEquals(150, pendingReceipt.get("balanceDue"));
-        assertEquals(0, pendingReceipt.get("amountPaid"));
+        assertEquals(0, pendingReceipt.get("balanceDue"), "Customer balance due must be 0 after paying cash to authorized technician");
+        assertEquals(150, pendingReceipt.get("amountPaid"), "Customer receipt must acknowledge 150 received");
+        assertEquals(150, pendingReceipt.get("customerPaid"));
+        assertEquals(0, pendingReceipt.get("verifiedPaid"));
+        assertEquals(150, pendingReceipt.get("pendingHandover"));
+        assertEquals("PENDING_ADMIN_VERIFICATION", pendingReceipt.get("companyHandoverStatus"));
 
         // Admin verifies the cash handover
         long payId = db.queryForObject("SELECT id FROM booking_payment WHERE booking=?", Long.class, bookingId);
@@ -149,6 +153,9 @@ class PaymentReceiptTest {
         assertEquals("VERIFIED", verifiedReceipt.get("paymentStatus"));
         assertEquals(0, verifiedReceipt.get("balanceDue"));
         assertEquals(150, verifiedReceipt.get("amountPaid"));
+        assertEquals(150, verifiedReceipt.get("verifiedPaid"));
+        assertEquals(0, verifiedReceipt.get("pendingHandover"));
+        assertEquals("VERIFIED", verifiedReceipt.get("companyHandoverStatus"));
     }
 
     @Test void companyUpiPaymentFlowAndIntentGeneration() throws Exception {
@@ -348,5 +355,94 @@ class PaymentReceiptTest {
         mvc.perform(get(API+"/dashboard").with(user("pay-other-cust"))).andExpect(status().isOk());
         mvc.perform(get(API + "/bookings/" + bookingId + "/receipt").with(user("pay-other-cust")))
             .andExpect(status().isForbidden());
+    }
+
+    @Test void customerCashPaymentSeparatesCustomerSettlementFromCompanyHandover() throws Exception {
+        mvc.perform(get(API+"/dashboard").with(user("pay-cust-1000"))).andExpect(status().isOk());
+        long custId = db.queryForObject("SELECT id FROM member WHERE subject=?", Long.class, "pay-cust-1000");
+        long techId = createTechnician("pay-tech-1000");
+        approveSkill(techId, "Vehicle repair", 2, false);
+
+        UUID bookingId = UUID.randomUUID();
+        db.update("""
+            INSERT INTO booking(id, customer, service, wheels, tyre, lat, lon, address, issue, state, quote, quote_note, technician)
+            VALUES(?, ?, 'Vehicle repair', 2, 'Tubeless', 17.3850, 78.4867, 'Pay-Test 1000 Cash Separation', 'Brake overhaul', 'WORKING', 1000, 'Brake overhaul', ?)
+            """, bookingId, custId, techId);
+
+        // 1. Initial State: Unpaid invoice demanding ₹1,000 balance due
+        String initialJson = mvc.perform(get(API + "/bookings/" + bookingId + "/receipt").with(user("pay-cust-1000")))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        Map<String, Object> initialReceipt = json.readValue(initialJson, Map.class);
+        assertEquals("UNPAID", initialReceipt.get("paymentStatus"));
+        assertEquals(1000, initialReceipt.get("balanceDue"));
+        assertEquals(0, initialReceipt.get("amountPaid"));
+
+        // 2. Customer hands ₹1,000 cash to the authorized technician at location
+        var payPayload = Map.of(
+            "action", "pay",
+            "amount", 1000,
+            "method", "CASH",
+            "note", "Customer paid ₹1,000 in cash to technician"
+        );
+        assertEquals(200, postAction("pay-tech-1000", "/bookings/" + bookingId, payPayload));
+
+        // 3. State 1: Customer Receipt & Customer Account Balance
+        // The customer receipt acknowledges ₹1,000 received and DOES NOT demand another ₹1,000 (balanceDue = 0)
+        String receiptJson = mvc.perform(get(API + "/bookings/" + bookingId + "/receipt").with(user("pay-cust-1000")))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        Map<String, Object> customerReceipt = json.readValue(receiptJson, Map.class);
+        assertEquals("COLLECTED_BY_TECHNICIAN", customerReceipt.get("paymentStatus"));
+        assertEquals(1000, customerReceipt.get("totalAmount"));
+        assertEquals(1000, customerReceipt.get("amountPaid"), "Customer receipt must acknowledge ₹1,000 received");
+        assertEquals(1000, customerReceipt.get("customerPaid"), "Customer paid total must reflect ₹1,000");
+        assertEquals(0, customerReceipt.get("balanceDue"), "Customer balance due must be ₹0 (cannot demand another ₹1,000)");
+        assertEquals(0, customerReceipt.get("verifiedPaid"), "Company verified amount is 0 prior to physical handover");
+        assertEquals(1000, customerReceipt.get("pendingHandover"), "Company pending handover reflects ₹1,000 held by technician");
+        assertEquals("PENDING_ADMIN_VERIFICATION", customerReceipt.get("companyHandoverStatus"));
+
+        // Customer cannot be double-charged or prompted to pay again
+        assertEquals(409, postAction("pay-cust-1000", "/bookings/" + bookingId, payPayload));
+
+        // 4. State 2: Technician company handover remains pending until admin verification
+        Boolean bookingPaid = db.queryForObject("SELECT paid FROM booking WHERE id=?", Boolean.class, bookingId);
+        assertFalse(bookingPaid, "Booking must remain unverified in company accounting until physical cash handover");
+
+        String reconJsonBefore = mvc.perform(get(API + "/admin/reconciliation").with(user("owner")))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        Map<String, Object> reconBefore = json.readValue(reconJsonBefore, Map.class);
+        Map<String, Object> summaryBefore = (Map<String, Object>) reconBefore.get("summary");
+        assertTrue(((Number) summaryBefore.get("pendingCashHandover")).intValue() >= 1000,
+            "Technician ₹1,000 company handover must be pending in operations reconciliation");
+
+        // 5. Final Admin Reconciliation: Admin verifies the physical cash handover at the office
+        long payId = db.queryForObject("SELECT id FROM booking_payment WHERE booking=?", Long.class, bookingId);
+        assertEquals(200, postAction("owner", "/admin/payments/" + payId + "/verify", Map.of("notes", "Cash received at office")));
+
+        // After admin verification: booking is marked paid in company records
+        Boolean bookingPaidAfter = db.queryForObject("SELECT paid FROM booking WHERE id=?", Boolean.class, bookingId);
+        assertTrue(bookingPaidAfter, "Booking must be marked paid after admin verification");
+
+        String reconJsonAfter = mvc.perform(get(API + "/admin/reconciliation").with(user("owner")))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        Map<String, Object> reconAfter = json.readValue(reconJsonAfter, Map.class);
+        Map<String, Object> summaryAfter = (Map<String, Object>) reconAfter.get("summary");
+        assertTrue(((Number) summaryAfter.get("cashCollected")).intValue() >= 1000,
+            "Admin-verified cash must be credited to verified cash collections");
+
+        // Customer receipt reflects full verified status
+        String finalReceiptJson = mvc.perform(get(API + "/bookings/" + bookingId + "/receipt").with(user("pay-cust-1000")))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        Map<String, Object> finalReceipt = json.readValue(finalReceiptJson, Map.class);
+        assertEquals("VERIFIED", finalReceipt.get("paymentStatus"));
+        assertEquals(1000, finalReceipt.get("amountPaid"));
+        assertEquals(0, finalReceipt.get("balanceDue"));
+        assertEquals(1000, finalReceipt.get("verifiedPaid"));
+        assertEquals(0, finalReceipt.get("pendingHandover"));
+        assertEquals("VERIFIED", finalReceipt.get("companyHandoverStatus"));
     }
 }

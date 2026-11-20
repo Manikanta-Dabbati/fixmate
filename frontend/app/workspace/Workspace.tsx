@@ -66,8 +66,12 @@ type DigitalReceiptData = {
   inspectionFeeCredit: number;
   totalAmount: number;
   amountPaid: number;
+  customerPaid?: number;
+  verifiedPaid?: number;
+  pendingHandover?: number;
   balanceDue: number;
   paymentStatus: "VERIFIED" | "PENDING_VERIFICATION" | "COLLECTED_BY_TECHNICIAN" | "REJECTED" | "UNPAID";
+  companyHandoverStatus?: string;
   paymentMethod?: string;
   paymentRef?: string | null;
   companyName: string;
@@ -1083,9 +1087,15 @@ function DigitalReceiptModal({ jobId, onClose }: { jobId: string; onClose: () =>
                 <span>₹{receipt.totalAmount}</span>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", color: "#166534", marginBottom: "4px" }}>
-                <span>Verified Paid:</span>
+                <span>Amount Paid:</span>
                 <strong>₹{receipt.amountPaid}</strong>
               </div>
+              {receipt.paymentStatus === "COLLECTED_BY_TECHNICIAN" && (
+                <div style={{ display: "flex", justifyContent: "space-between", color: "#0369a1", fontSize: "12px", marginBottom: "4px" }}>
+                  <span>Company Handover:</span>
+                  <span>Pending Admin Verification (₹{receipt.pendingHandover ?? receipt.amountPaid})</span>
+                </div>
+              )}
               <div style={{ display: "flex", justifyContent: "space-between", color: receipt.balanceDue > 0 ? "#dc2626" : "#166534", fontWeight: "bold", fontSize: "14px" }}>
                 <span>Balance Due:</span>
                 <span>₹{receipt.balanceDue}</span>
