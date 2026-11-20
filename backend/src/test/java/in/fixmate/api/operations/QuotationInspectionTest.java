@@ -67,8 +67,11 @@ class QuotationInspectionTest {
 
     @BeforeEach @AfterEach void cleanup() {
         db.update("DELETE FROM booking_payment WHERE booking IN (SELECT id FROM booking WHERE address LIKE '%Quote-Test%')");
-        db.update("DELETE FROM booking_quote_item WHERE booking IN (SELECT id FROM booking WHERE address LIKE '%Quote-Test%')");
+        db.update("DELETE FROM booking_quote_item WHERE quote_id IN (SELECT id FROM booking_quote WHERE booking IN (SELECT id FROM booking WHERE address LIKE '%Quote-Test%'))");
         db.update("DELETE FROM booking_quote WHERE booking IN (SELECT id FROM booking WHERE address LIKE '%Quote-Test%')");
+        db.update("DELETE FROM booking_message WHERE booking IN (SELECT id FROM booking WHERE address LIKE '%Quote-Test%')");
+        db.update("DELETE FROM booking_event WHERE booking IN (SELECT id FROM booking WHERE address LIKE '%Quote-Test%')");
+        db.update("UPDATE visit_slot SET booking=NULL WHERE booking IN (SELECT id FROM booking WHERE address LIKE '%Quote-Test%')");
         db.update("DELETE FROM booking WHERE address LIKE '%Quote-Test%'");
         db.update("DELETE FROM availability WHERE technician IN (SELECT id FROM member WHERE subject LIKE 'quote-%')");
         db.update("DELETE FROM technician_skill WHERE technician IN (SELECT id FROM member WHERE subject LIKE 'quote-%')");
