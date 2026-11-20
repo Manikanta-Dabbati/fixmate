@@ -139,7 +139,7 @@ class TechnicianJourneyTest {
         long techId = createTechnician(tech);
         approveSkill(techId, "AC repair", 4, false);
 
-        OffsetDateTime starts = OffsetDateTime.now().plusMinutes(20).withNano(0);
+        OffsetDateTime starts = OffsetDateTime.now().plusMinutes(10).withNano(0);
         assertEquals(200, postAction(tech, "/slots", Map.of(
             "service", "AC repair", "starts", starts.toString(), "wheels", 4, "lat", 17.4, "lon", 78.4
         )));
