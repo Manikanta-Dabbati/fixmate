@@ -132,13 +132,13 @@ export function DigitalReceiptModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Digital Tax Invoice & Service Receipt"
-      subtitle={receipt ? `Invoice #${receipt.receiptNumber}` : undefined}
+      title="Digital Service Receipt & Payment Confirmation"
+      subtitle={receipt ? `Receipt #${receipt.receiptNumber}` : undefined}
       maxWidth="620px"
     >
       {loading ? (
         <div style={{ textAlign: "center", padding: "40px 0", color: "var(--color-text-secondary)" }}>
-          Generating digital invoice…
+          Generating digital service receipt…
         </div>
       ) : !receipt ? (
         <div style={{ textAlign: "center", padding: "30px 0" }}>
@@ -367,7 +367,7 @@ export function DigitalReceiptModal({
             }}
           >
             <p style={{ margin: "2px 0" }}>
-              Fixmate Technologies Private Limited · Hitech City, Hyderabad, Telangana 500081
+              Fixmate · Hyderabad, Telangana
             </p>
             <p style={{ margin: "2px 0" }}>
               * Receipts accurately state verification status. UTR submissions remain pending until

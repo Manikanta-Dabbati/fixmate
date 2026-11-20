@@ -5,7 +5,7 @@ import { BottomNav } from "@/components/layout/BottomNav";
 const services = [
   {
     name: "Puncture assistance",
-    tag: "Roadside Emergency · 15-30 Mins",
+    tag: "Roadside Emergency · On-Demand Dispatch",
     description: "Two, three, and four-wheeler tube-type and tubeless repairs dispatched to your GPS location.",
     startingPrice: "₹150",
     icon: "🛵",
@@ -21,9 +21,9 @@ const services = [
   },
   {
     name: "AC repair",
-    tag: "Home Visit · Verified Technicians",
+    tag: "Home Visit · Qualified Technicians",
     description: "Cooling loss, refrigerant recharge, compressor repairs, and deep filter cleaning.",
-    startingPrice: "₹150 inspection*",
+    startingPrice: "Diagnostic fee credited*",
     icon: "❄️",
     urgent: false
   },
@@ -31,7 +31,7 @@ const services = [
     name: "TV repair",
     tag: "Home Visit · Screen & Sound",
     description: "LED/OLED display flickering, motherboard power fault diagnosis, and sound issue resolution.",
-    startingPrice: "₹150 inspection*",
+    startingPrice: "Diagnostic fee credited*",
     icon: "📺",
     urgent: false
   },
@@ -39,7 +39,7 @@ const services = [
     name: "Washing machine repair",
     tag: "Home Visit · Front & Top Load",
     description: "Drainage failures, motor vibration, spin cycle lock, and inlet valve replacements.",
-    startingPrice: "₹150 inspection*",
+    startingPrice: "Diagnostic fee credited*",
     icon: "🧺",
     urgent: false
   }
@@ -190,7 +190,7 @@ export default function Home() {
               >
                 <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                   <span style={{ fontSize: "20px" }}>⚡</span>
-                  <strong style={{ fontSize: "16px", color: "#ffffff" }}>Fixmate Express Guarantee</strong>
+                  <strong style={{ fontSize: "16px", color: "#ffffff" }}>Fixmate Service Standards</strong>
                 </div>
                 <span
                   style={{
@@ -210,9 +210,9 @@ export default function Home() {
                 <div style={{ display: "flex", gap: "10px" }}>
                   <span style={{ color: "#5EEAD4", fontSize: "16px" }}>✓</span>
                   <div>
-                    <strong style={{ color: "#ffffff" }}>15–30 Minute Emergency Response:</strong>
+                    <strong style={{ color: "#ffffff" }}>On-Demand Emergency Dispatch:</strong>
                     <div style={{ color: "#CBD5E1" }}>
-                      Direct GPS assignment to the closest on-duty technician.
+                      Direct GPS assignment to the closest available on-duty technician in Hyderabad.
                     </div>
                   </div>
                 </div>
@@ -230,9 +230,9 @@ export default function Home() {
                 <div style={{ display: "flex", gap: "10px" }}>
                   <span style={{ color: "#5EEAD4", fontSize: "16px" }}>✓</span>
                   <div>
-                    <strong style={{ color: "#ffffff" }}>Verified Background-Checked Staff:</strong>
+                    <strong style={{ color: "#ffffff" }}>Qualified Field Technicians:</strong>
                     <div style={{ color: "#CBD5E1" }}>
-                      Qualified Hyderabad technicians equipped for tube and tubeless tyres.
+                      Equipped for roadside puncture repairs and multi-brand home appliances.
                     </div>
                   </div>
                 </div>
@@ -480,7 +480,7 @@ export default function Home() {
                   Approve Quote & Pay
                 </h4>
                 <p style={{ margin: 0, fontSize: "13px", color: "var(--color-text-secondary)", lineHeight: "1.4" }}>
-                  Review an itemized parts and labor quotation before work begins. Pay via Cash or Company UPI and get a digital tax invoice.
+                  Review an itemized parts and labor quotation before work begins. Pay via Cash or Company UPI and get a digital service receipt.
                 </p>
               </div>
             </div>
@@ -539,7 +539,7 @@ export default function Home() {
               fixmate<span style={{ color: "var(--color-accent-amber)" }}>✳</span>
             </div>
             <div style={{ color: "#94A3B8", marginTop: "4px" }}>
-              Fixmate Technologies Private Limited · Hitech City, Hyderabad 500081
+              Fixmate · Hyderabad, Telangana
             </div>
           </div>
 

@@ -18,6 +18,13 @@ export const sampleCustomerBoard: Board = {
   online: false,
   companyUpiVerified: false,
   inspectionFeeApproved: true,
+  inspectionFees: {
+    inspection_fee_ac: 199,
+    inspection_fee_tv: 199,
+    inspection_fee_washing_machine: 199,
+    inspection_fee_vehicle: 249,
+    inspection_fee_default: 149
+  },
   members: [],
   jobs: [
     {
@@ -131,7 +138,8 @@ export const sampleTechnicianBoard: Board = {
       tube_price: 200,
       tyre: "Tubeless",
       has_photo: false,
-      paid: false
+      paid: false,
+      expires: new Date(Date.now() + 1000 * 95).toISOString()
     },
     {
       id: "fm-puncture-9821",
@@ -201,6 +209,13 @@ export const sampleAdminBoard: Board = {
   unverifiedPaymentsCount: 2,
   companyUpiVerified: false,
   inspectionFeeApproved: true,
+  inspectionFees: {
+    inspection_fee_ac: 199,
+    inspection_fee_tv: 199,
+    inspection_fee_washing_machine: 199,
+    inspection_fee_vehicle: 249,
+    inspection_fee_default: 149
+  },
   pendingSkills: [
     {
       id: 10,

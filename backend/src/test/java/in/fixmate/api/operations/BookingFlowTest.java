@@ -275,4 +275,23 @@ class BookingFlowTest {
         assertNull(db.queryForObject("SELECT technician FROM booking WHERE id=?", Long.class, bookingId));
         assertNull(db.queryForObject("SELECT expires FROM booking WHERE id=?", OffsetDateTime.class, bookingId));
     }
+
+    @Test void dashboardIncludesExpiresForOfferedJob() throws Exception {
+        String tech = "flow-tech-exp-" + UUID.randomUUID();
+        long techId = setupPunctureTechnician(tech, 17.401, 78.401);
+        UUID bookingId = UUID.randomUUID();
+        assertEquals(200, action("customer-exp-chk", "/bookings", Map.of(
+            "id", bookingId, "service", "Puncture assistance", "wheels", 4,
+            "tyre", "Unknown", "lat", 17.4, "lon", 78.4, "address", "Highway roadside", "issue", "Puncture"
+        )));
+        assertEquals("OFFERED", db.queryForObject("SELECT state FROM booking WHERE id=?", String.class, bookingId));
+
+        var res = mvc.perform(get(API + "/dashboard").with(user(tech))).andExpect(status().isOk()).andReturn();
+        Map<String, Object> body = json.readValue(res.getResponse().getContentAsString(), Map.class);
+        var jobs = (java.util.List<Map<String, Object>>) body.get("jobs");
+        assertNotNull(jobs);
+        assertFalse(jobs.isEmpty());
+        var job = jobs.stream().filter(j -> bookingId.toString().equals(j.get("id"))).findFirst().orElseThrow();
+        assertNotNull(job.get("expires"), "Dashboard must project expires timestamp for offered job");
+    }
 }

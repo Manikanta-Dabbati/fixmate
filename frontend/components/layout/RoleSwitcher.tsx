@@ -25,9 +25,9 @@ export function RoleSwitcher({ currentRole, onSwitch, isLiveAvailable = false }:
       }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-        <span style={{ color: "var(--color-accent-amber, #f2a34a)", fontWeight: "bold" }}>● PREVIEW / ROLE:</span>
+        <span style={{ color: "var(--color-accent-amber, #f2a34a)", fontWeight: "bold" }}>🧪 DEV QA FIXTURES:</span>
         <span style={{ color: "rgba(255,255,255,0.8)" }}>
-          Switch views to inspect role interfaces & visual QA states
+          Inspect role layouts & visual design states (isolated fixtures)
         </span>
       </div>
 

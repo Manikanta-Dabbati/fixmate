@@ -167,7 +167,7 @@ export function CustomerQuoteReview({
       >
         <span>💡</span>
         <div>
-          <strong>Transparent Pricing Guarantee:</strong>{" "}
+          <strong>Diagnostic Fee Policy:</strong>{" "}
           {inspectionFee > 0 ? (
             <>
               Approving this quotation waives the <strong>₹{inspectionFee}</strong> diagnostic

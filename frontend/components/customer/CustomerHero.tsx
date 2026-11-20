@@ -51,7 +51,7 @@ export const CustomerHero: React.FC<CustomerHeroProps> = ({ onSelectService }) =
         </h1>
 
         <p style={{ color: "var(--slate-300)", fontSize: "14px", lineHeight: 1.5, margin: "0 0 20px" }}>
-          Curated technician dispatch across Hyderabad. Transparent upfront pricing, live GPS tracking, and guaranteed fee credits.
+          Curated technician dispatch across Hyderabad. Transparent upfront pricing, live GPS tracking, and automatic diagnostic fee credits upon quote approval.
         </p>
 
         <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center", width: "100%", maxWidth: "100%", boxSizing: "border-box" }}>

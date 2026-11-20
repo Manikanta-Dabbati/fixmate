@@ -17,35 +17,58 @@ export function TechnicianOfferCard({
   onDecline,
   busy = false
 }: TechnicianOfferCardProps) {
-  const [secondsRemaining, setSecondsRemaining] = useState(120);
+  const isUrgentDispatch = job.service === "Puncture assistance";
+  const defaultDuration = isUrgentDispatch ? 120 : 300;
+
+  const [secondsRemaining, setSecondsRemaining] = useState<number>(defaultDuration);
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      setSecondsRemaining(prev => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
+    let active = true;
+    const calculate = () => {
+      if (!active) return;
+      if (!job.expires) {
+        setSecondsRemaining(prev => Math.max(0, prev - 1));
+      } else {
+        const expiresMs = new Date(job.expires).getTime();
+        setSecondsRemaining(isNaN(expiresMs) ? 0 : Math.max(0, Math.floor((expiresMs - Date.now()) / 1000)));
+      }
+    };
 
-  const progressPercent = Math.max(0, (secondsRemaining / 120) * 100);
-  const isUrgent = secondsRemaining < 30;
+    // Defer initial calculate to avoid synchronous setState in effect body
+    const initialTimer = setTimeout(calculate, 0);
+    const intervalTimer = setInterval(calculate, 1000);
+    return () => {
+      active = false;
+      clearTimeout(initialTimer);
+      clearInterval(intervalTimer);
+    };
+  }, [job.expires, defaultDuration]);
 
-  const estimatedPayout =
-    job.quote ??
-    (job.tyre === "Tube-type" ? job.tube_price : job.price) ??
-    job.inspection_fee ??
-    150;
+  const progressPercent = Math.max(0, Math.min(100, (secondsRemaining / defaultDuration) * 100));
+  const isUrgent = secondsRemaining > 0 && secondsRemaining < 30;
+  const isExpired = secondsRemaining === 0;
+
+  const customerRateDisplay =
+    job.quote != null
+      ? `₹${job.quote}`
+      : job.price != null
+      ? `₹${job.tyre === "Tube-type" ? (job.tube_price ?? job.price) : job.price}`
+      : job.inspection_fee != null && job.inspection_fee > 0
+      ? `₹${job.inspection_fee} inspection`
+      : "Standard catalog rate";
 
   return (
     <div
       style={{
         background: "#ffffff",
-        border: "2px solid var(--color-accent-amber)",
+        border: isExpired ? "2px solid #E2E8F0" : "2px solid var(--color-accent-amber)",
         borderRadius: "12px",
         padding: "20px",
         marginBottom: "20px",
-        boxShadow: "0 4px 16px rgba(242, 163, 74, 0.2)",
+        boxShadow: isExpired ? "none" : "0 4px 16px rgba(242, 163, 74, 0.2)",
         position: "relative",
-        overflow: "hidden"
+        overflow: "hidden",
+        opacity: isExpired ? 0.75 : 1
       }}
     >
       {/* Top Countdown Bar */}
@@ -56,14 +79,14 @@ export function TechnicianOfferCard({
           left: 0,
           right: 0,
           height: "6px",
-          background: "#FEE2E2"
+          background: isExpired ? "#E2E8F0" : "#FEE2E2"
         }}
       >
         <div
           style={{
             height: "100%",
             width: `${progressPercent}%`,
-            background: isUrgent ? "#DC2626" : "var(--color-accent-amber)",
+            background: isExpired ? "#94A3B8" : isUrgent ? "#DC2626" : "var(--color-accent-amber)",
             transition: "width 1s linear"
           }}
         />
@@ -82,13 +105,17 @@ export function TechnicianOfferCard({
       >
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <span style={{ fontSize: "20px" }}>🚨</span>
-            <strong style={{ fontSize: "18px", color: "var(--color-primary-navy)" }}>
-              Incoming Job Dispatch Offer
+            <span style={{ fontSize: "20px" }}>{isExpired ? "⏱️" : "🚨"}</span>
+            <strong style={{ fontSize: "18px", color: isExpired ? "var(--color-text-secondary)" : "var(--color-primary-navy)" }}>
+              {isExpired ? "Dispatch Offer Expired" : "Incoming Job Dispatch Offer"}
             </strong>
           </div>
           <p style={{ margin: "2px 0 0", fontSize: "13px", color: "var(--color-text-secondary)" }}>
-            A customer nearby requested immediate service
+            {isExpired
+              ? "Offer window closed. Booking will reallocate automatically to next technician."
+              : isUrgentDispatch
+              ? "Emergency roadside dispatch in Hyderabad · 120s acceptance window"
+              : "Scheduled service request · 300s acceptance window"}
           </p>
         </div>
 
@@ -97,18 +124,19 @@ export function TechnicianOfferCard({
             display: "flex",
             alignItems: "center",
             gap: "6px",
-            background: isUrgent ? "#FEE2E2" : "#FEF3C7",
+            background: isExpired ? "#F1F5F9" : isUrgent ? "#FEE2E2" : "#FEF3C7",
             padding: "4px 12px",
             borderRadius: "20px",
-            color: isUrgent ? "#991B1B" : "#92400E",
+            color: isExpired ? "#64748B" : isUrgent ? "#991B1B" : "#92400E",
             fontWeight: "bold",
             fontSize: "13px"
           }}
         >
-          <span>⏱️</span>
+          <span>{isExpired ? "✕" : "⏱️"}</span>
           <span>
-            {Math.floor(secondsRemaining / 60)}:
-            {(secondsRemaining % 60).toString().padStart(2, "0")} remaining
+            {isExpired
+              ? "Expired"
+              : `${Math.floor(secondsRemaining / 60)}:${(secondsRemaining % 60).toString().padStart(2, "0")} remaining`}
           </span>
         </div>
       </div>
@@ -130,10 +158,13 @@ export function TechnicianOfferCard({
             </div>
           </div>
           <div>
-            <strong style={{ color: "var(--color-text-secondary)" }}>Base Payout / Fee:</strong>
+            <strong style={{ color: "var(--color-text-secondary)" }}>Customer Standard Rate:</strong>
             <div style={{ fontWeight: 600, fontSize: "15px", color: "var(--color-primary-teal)" }}>
-              ₹{estimatedPayout}
+              {customerRateDisplay}
             </div>
+            <small style={{ color: "var(--color-text-secondary)", fontSize: "11px", display: "block" }}>
+              Payout per platform schedule
+            </small>
           </div>
           <div style={{ gridColumn: "1 / -1" }}>
             <strong style={{ color: "var(--color-text-secondary)" }}>Location:</strong>
@@ -149,7 +180,7 @@ export function TechnicianOfferCard({
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
         <Button
           variant="secondary"
-          disabled={busy || secondsRemaining === 0}
+          disabled={busy || isExpired}
           onClick={onDecline}
           style={{ padding: "12px" }}
         >
@@ -157,12 +188,12 @@ export function TechnicianOfferCard({
         </Button>
         <Button
           variant="primary"
-          disabled={busy || secondsRemaining === 0}
+          disabled={busy || isExpired}
           loading={busy}
           onClick={onAccept}
           style={{ padding: "12px", fontSize: "15px", fontWeight: "bold" }}
         >
-          ✓ Accept Job Now
+          {isExpired ? "Offer Closed" : "✓ Accept Job Now"}
         </Button>
       </div>
     </div>

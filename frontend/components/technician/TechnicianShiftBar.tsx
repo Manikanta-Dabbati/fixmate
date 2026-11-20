@@ -18,12 +18,15 @@ export function TechnicianShiftBar({ board, onSend, busy = false }: TechnicianSh
   const [skillWheels, setSkillWheels] = useState(2);
   const [skillTube, setSkillTube] = useState(false);
   const [requestingSkill, setRequestingSkill] = useState(false);
+  const [gpsError, setGpsError] = useState<string | null>(null);
+  const [gpsLoading, setGpsLoading] = useState(false);
 
   const approvedSkills = board.skills?.filter(s => s.status === "APPROVED") || [];
   const pendingSkills = board.skills?.filter(s => s.status === "REQUESTED") || [];
 
   async function handleToggleOnline() {
     if (board.online) {
+      setGpsError(null);
       const hasActiveWork = board.jobs.some(j =>
         ["ASSIGNED", "SCHEDULED", "ENROUTE"].includes(j.state)
       );
@@ -37,38 +40,40 @@ export function TechnicianShiftBar({ board, onSend, busy = false }: TechnicianSh
       }
       await onSend("/availability", undefined, "DELETE");
     } else {
-      // Go online: prompt to use geolocation or default
-      if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
-          async pos => {
-            await onSend("/availability", {
-              service: board.services[0] || "Puncture assistance",
-              wheels: 2,
-              lat: pos.coords.latitude,
-              lon: pos.coords.longitude,
-              tube: true
-            }, "PUT");
-          },
-          async () => {
-            // fallback
-            await onSend("/availability", {
-              service: board.services[0] || "Puncture assistance",
-              wheels: 2,
-              lat: 17.385,
-              lon: 78.4867,
-              tube: true
-            }, "PUT");
-          }
+      setGpsError(null);
+      if (!navigator.geolocation) {
+        setGpsError(
+          "GPS geolocation is not supported by your browser. Accurate device location is required to go on duty."
         );
-      } else {
-        await onSend("/availability", {
-          service: board.services[0] || "Puncture assistance",
-          wheels: 2,
-          lat: 17.385,
-          lon: 78.4867,
-          tube: true
-        }, "PUT");
+        return;
       }
+      setGpsLoading(true);
+      navigator.geolocation.getCurrentPosition(
+        async pos => {
+          setGpsLoading(false);
+          setGpsError(null);
+          await onSend("/availability", {
+            service: board.services[0] || "Puncture assistance",
+            wheels: 2,
+            lat: pos.coords.latitude,
+            lon: pos.coords.longitude,
+            tube: true
+          }, "PUT");
+        },
+        err => {
+          setGpsLoading(false);
+          let msg = "Could not obtain GPS location.";
+          if (err.code === 1) {
+            msg = "Location permission denied. GPS access is required to receive nearby dispatches. Please enable location permissions in your browser.";
+          } else if (err.code === 2) {
+            msg = "Device location unavailable. Please check your GPS signal and network connectivity.";
+          } else if (err.code === 3) {
+            msg = "Location request timed out. Please retry with a clear view of the sky.";
+          }
+          setGpsError(msg);
+        },
+        { timeout: 12000, enableHighAccuracy: true }
+      );
     }
   }
 
@@ -156,13 +161,55 @@ export function TechnicianShiftBar({ board, onSend, busy = false }: TechnicianSh
           <Button
             variant={board.online ? "danger" : "amber"}
             size="sm"
-            disabled={busy}
+            disabled={busy || gpsLoading}
+            loading={gpsLoading}
             onClick={handleToggleOnline}
           >
-            {board.online ? "Go Offline" : "Go Online Now"}
+            {gpsLoading ? "Detecting GPS…" : board.online ? "Go Offline" : "Go Online Now"}
           </Button>
         </div>
       </div>
+
+      {/* GPS Permission / Geolocation Error Alert */}
+      {gpsError && (
+        <div
+          role="alert"
+          style={{
+            marginTop: "12px",
+            padding: "10px 14px",
+            background: "rgba(220, 38, 38, 0.2)",
+            border: "1px solid #DC2626",
+            borderRadius: "8px",
+            color: "#FEE2E2",
+            fontSize: "12px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "10px"
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <span style={{ fontSize: "16px" }}>⚠️</span>
+            <span>{gpsError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setGpsError(null)}
+            style={{
+              background: "transparent",
+              border: "none",
+              color: "#FCA5A5",
+              cursor: "pointer",
+              fontWeight: "bold",
+              fontSize: "14px",
+              padding: "2px 6px"
+            }}
+            aria-label="Dismiss location alert"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* Qualifications ribbon */}
       <div

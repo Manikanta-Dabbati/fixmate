@@ -44,6 +44,7 @@ export type Job = {
   payment_method?: string | null;
   payment_ref?: string | null;
   paid_at?: string | null;
+  expires?: string | null;
 };
 
 export type SkillItem = {
@@ -68,6 +69,7 @@ export type Board = {
   unverifiedPaymentsCount?: number;
   companyUpiVerified?: boolean;
   inspectionFeeApproved?: boolean;
+  inspectionFees?: Record<string, number>;
   skills?: SkillItem[];
   pendingSkills?: SkillItem[];
 };

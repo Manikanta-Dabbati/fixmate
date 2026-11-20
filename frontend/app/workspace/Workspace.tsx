@@ -27,10 +27,39 @@ export default function Workspace({ initialService }: { initialService: string }
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  // Preview mode role override
-  const [previewRole, setPreviewRole] = useState<"LIVE" | "CUSTOMER" | "TECHNICIAN" | "ADMIN">(
-    "LIVE"
-  );
+  // Selected service state with URL synchronization
+  const [selectedService, setSelectedService] = useState<string>(() => {
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      const svcParam = sp.get("service");
+      if (svcParam) return svcParam;
+    }
+    return initialService || "Puncture assistance";
+  });
+
+  // Explicit development-only preview fixture mechanism
+  const [isDevMode] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      const isDev = process.env.NODE_ENV !== "production";
+      const params = new URLSearchParams(window.location.search);
+      return isDev || params.get("devPreview") === "true";
+    }
+    return process.env.NODE_ENV !== "production";
+  });
+  const [previewRole, setPreviewRole] = useState<"LIVE" | "CUSTOMER" | "TECHNICIAN" | "ADMIN">("LIVE");
+
+  const handleSelectService = (srv: string) => {
+    setSelectedService(srv);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("service", srv);
+      window.history.replaceState({}, "", url.toString());
+      const el = document.getElementById("booking-wizard");
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth" });
+      }
+    }
+  };
 
   const requestId = useRef("");
   const sequence = useRef(0);
@@ -50,14 +79,17 @@ export default function Workspace({ initialService }: { initialService: string }
       if (version === sequence.current) {
         setBoard(data);
         setLogin(false);
+        setError("");
       }
     } catch {
       if (!signal?.aborted) {
-        // In local development without live backend, gracefully allow inspecting preview boards
-        // Do not crash the UI
+        // Honest connection state
+        if (previewRole === "LIVE" && !board) {
+          setError("Unable to connect to Fixmate live API. Check connection or retry.");
+        }
       }
     }
-  }, []);
+  }, [previewRole, board]);
 
   useEffect(() => {
     const ac = new AbortController();
@@ -70,9 +102,9 @@ export default function Workspace({ initialService }: { initialService: string }
     };
   }, [load]);
 
-  // GPS Heartbeat for Technicians
+  // GPS Heartbeat for Technicians (live only)
   useEffect(() => {
-    if (board?.user.role !== "TECHNICIAN" || !board?.online) return;
+    if (previewRole !== "LIVE" || board?.user.role !== "TECHNICIAN" || !board?.online) return;
     const sendHeartbeat = () => {
       if (!navigator.geolocation) return;
       navigator.geolocation.getCurrentPosition(
@@ -90,11 +122,11 @@ export default function Workspace({ initialService }: { initialService: string }
     sendHeartbeat();
     const timer = setInterval(sendHeartbeat, 60000);
     return () => clearInterval(timer);
-  }, [board?.user.role, board?.online, board?.csrf]);
+  }, [previewRole, board?.user.role, board?.online, board?.csrf]);
 
-  // En Route GPS Streaming for Technicians
+  // En Route GPS Streaming for Technicians (live only)
   useEffect(() => {
-    if (board?.user.role !== "TECHNICIAN") return;
+    if (previewRole !== "LIVE" || board?.user.role !== "TECHNICIAN") return;
     const enrouteJob = board?.jobs?.find(j => j.state === "ENROUTE");
     if (!enrouteJob) return;
     const sendLocation = () => {
@@ -114,17 +146,24 @@ export default function Workspace({ initialService }: { initialService: string }
     sendLocation();
     const timer = setInterval(sendLocation, 20000);
     return () => clearInterval(timer);
-  }, [board?.user.role, board?.jobs, board?.csrf]);
+  }, [previewRole, board?.user.role, board?.jobs, board?.csrf]);
 
   async function send(path: string, body?: object, method = "POST"): Promise<boolean> {
+    if (previewRole !== "LIVE") {
+      setError("Actions are disabled in visual preview mode. Return to Live mode to perform real actions.");
+      return false;
+    }
+    if (!board) {
+      setError("Not connected to live API. Please sign in or retry connection.");
+      return false;
+    }
     if (busy) return false;
     setBusy(true);
     setError("");
     try {
-      const csrfToken = board?.csrf || "sample-csrf-token";
       const res = await fetch(api + path, {
         method,
-        headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": csrfToken },
+        headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": board.csrf },
         body: body ? JSON.stringify(body) : undefined
       });
       if (!res.ok) {
@@ -135,17 +174,13 @@ export default function Workspace({ initialService }: { initialService: string }
             : res.status === 409
             ? "That booking changed. Check its latest status."
             : res.status === 404
-            ? "Live API service is offline or unreachable."
+            ? "Service endpoint not found or unreachable."
             : "Could not save. Check your inputs and connection.";
         throw Error(cleanErr);
       }
       await load();
       return true;
     } catch (e) {
-      if (previewRole !== "LIVE" && !board) {
-        // In local preview mode without live backend, gracefully update preview state
-        return true;
-      }
       setError(e instanceof Error ? e.message : "Connection lost. Retry to confirm.");
       await load();
       return false;
@@ -181,23 +216,42 @@ export default function Workspace({ initialService }: { initialService: string }
   const act = (job: Job, action: string, extra: Record<string, unknown> = {}) =>
     send("/bookings/" + job.id, { action, ...extra });
 
-  // Determine which board to display (live vs preview role)
+  // Determine active board safely
   let activeBoard: Board | null = board;
-  if (previewRole === "CUSTOMER") activeBoard = sampleCustomerBoard;
-  else if (previewRole === "TECHNICIAN") activeBoard = sampleTechnicianBoard;
-  else if (previewRole === "ADMIN") activeBoard = sampleAdminBoard;
-  else if (!board) activeBoard = sampleCustomerBoard; // Fallback to customer preview if unauthenticated
+  if (isDevMode && previewRole === "CUSTOMER") activeBoard = sampleCustomerBoard;
+  else if (isDevMode && previewRole === "TECHNICIAN") activeBoard = sampleTechnicianBoard;
+  else if (isDevMode && previewRole === "ADMIN") activeBoard = sampleAdminBoard;
 
-  const currentRole = activeBoard?.user.role || "CUSTOMER";
+  const currentRole = activeBoard?.user.role || (board ? board.user.role : "GUEST");
 
   return (
     <div className="site-wrapper" style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
-      {/* Role Switcher Toolbar for Visual QA & Preview */}
-      <RoleSwitcher
-        currentRole={previewRole === "LIVE" ? currentRole : previewRole}
-        onSwitch={role => setPreviewRole(role)}
-        isLiveAvailable={Boolean(board)}
-      />
+      {/* Role Switcher Toolbar for Visual QA & Preview (Development/QA only) */}
+      {isDevMode && (
+        <RoleSwitcher
+          currentRole={previewRole === "LIVE" ? currentRole : previewRole}
+          onSwitch={role => setPreviewRole(role)}
+          isLiveAvailable={Boolean(board)}
+        />
+      )}
+
+      {/* Dev Preview Mode Notice */}
+      {previewRole !== "LIVE" && (
+        <div
+          role="status"
+          style={{
+            background: "#FFFBEB",
+            borderBottom: "1px solid #FDE68A",
+            color: "#92400E",
+            padding: "8px 16px",
+            fontSize: "12px",
+            textAlign: "center",
+            fontWeight: 600
+          }}
+        >
+          ⚠️ VISUAL FIXTURE PREVIEW MODE ({previewRole}) — Synthetic mock data for visual quality inspection only. Live backend actions are disabled.
+        </div>
+      )}
 
       {/* Main Navigation Bar */}
       <Navbar
@@ -208,7 +262,7 @@ export default function Workspace({ initialService }: { initialService: string }
       />
 
       <main style={{ flex: 1, padding: "24px 20px 80px", maxWidth: "1140px", margin: "0 auto", width: "100%" }}>
-        {error && (
+        {error && activeBoard && (
           <div
             className="notice"
             role="alert"
@@ -245,24 +299,27 @@ export default function Workspace({ initialService }: { initialService: string }
           </div>
         )}
 
-        {/* Login Prompt Banner (if live server returned 401 and not in preview) */}
+        {/* Live Server Unauthenticated / Sign In Screen */}
         {login && previewRole === "LIVE" && (
           <div
             style={{
               background: "#ffffff",
               border: "1px solid var(--color-border)",
               borderRadius: "12px",
-              padding: "24px",
+              padding: "36px 24px",
               textAlign: "center",
               marginBottom: "24px",
-              boxShadow: "0 2px 8px rgba(0,0,0,0.04)"
+              boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
+              maxWidth: "520px",
+              margin: "40px auto"
             }}
           >
+            <div style={{ fontSize: "36px", marginBottom: "12px" }}>🔐</div>
             <h2 style={{ fontSize: "20px", color: "var(--color-primary-navy)", margin: "0 0 8px" }}>
               Sign In to Your Fixmate Account
             </h2>
-            <p style={{ color: "var(--color-text-secondary)", fontSize: "14px", margin: "0 0 16px" }}>
-              Sign in to manage your active service requests, track technicians, or review payments.
+            <p style={{ color: "var(--color-text-secondary)", fontSize: "14px", margin: "0 0 20px", lineHeight: 1.5 }}>
+              Sign in with your verified credentials to request service dispatches, track technicians, or review payments.
             </p>
             <div style={{ display: "flex", gap: "10px", justifyContent: "center", flexWrap: "wrap" }}>
               <a
@@ -270,31 +327,99 @@ export default function Workspace({ initialService }: { initialService: string }
                 style={{
                   background: "var(--color-primary-teal)",
                   color: "#ffffff",
-                  padding: "10px 20px",
+                  padding: "12px 24px",
                   borderRadius: "8px",
                   textDecoration: "none",
                   fontWeight: 600,
-                  fontSize: "14px"
+                  fontSize: "14px",
+                  boxShadow: "0 2px 6px rgba(20, 125, 131, 0.3)"
                 }}
               >
-                Continue with OIDC Sign In
+                Sign In with Fixmate OIDC →
               </a>
+              {isDevMode && (
+                <button
+                  type="button"
+                  onClick={() => setPreviewRole("CUSTOMER")}
+                  style={{
+                    background: "var(--color-surface)",
+                    color: "var(--color-text)",
+                    border: "1px solid var(--color-border)",
+                    padding: "12px 18px",
+                    borderRadius: "8px",
+                    fontWeight: 500,
+                    fontSize: "14px",
+                    cursor: "pointer"
+                  }}
+                >
+                  Inspect Dev Fixtures
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Live Server Offline / Connection Error Screen */}
+        {!activeBoard && !login && previewRole === "LIVE" && (
+          <div
+            style={{
+              background: "#ffffff",
+              border: "1px solid var(--color-border)",
+              borderRadius: "12px",
+              padding: "40px 24px",
+              textAlign: "center",
+              maxWidth: "520px",
+              margin: "40px auto"
+            }}
+          >
+            <div style={{ fontSize: "36px", marginBottom: "12px" }}>📡</div>
+            <h2 style={{ fontSize: "20px", color: "var(--color-primary-navy)", margin: "0 0 8px" }}>
+              {error ? "Unable to Connect to Live Service" : "Connecting to Fixmate Service…"}
+            </h2>
+            <p style={{ color: "var(--color-text-secondary)", fontSize: "14px", margin: "0 0 20px", lineHeight: 1.5 }}>
+              {error
+                ? "The live Fixmate backend service is unreachable or starting up. Verify your network connection and retry."
+                : "Establishing a secure connection to Fixmate service operations…"}
+            </p>
+            <div style={{ display: "flex", gap: "10px", justifyContent: "center", flexWrap: "wrap" }}>
               <button
                 type="button"
-                onClick={() => setPreviewRole("CUSTOMER")}
+                onClick={() => {
+                  setError("");
+                  void load();
+                }}
+                disabled={busy}
                 style={{
-                  background: "var(--color-surface)",
-                  color: "var(--color-text)",
-                  border: "1px solid var(--color-border)",
-                  padding: "10px 16px",
+                  background: "var(--color-primary-teal)",
+                  color: "#ffffff",
+                  border: "none",
+                  padding: "10px 20px",
                   borderRadius: "8px",
-                  fontWeight: 500,
+                  fontWeight: 600,
                   fontSize: "14px",
                   cursor: "pointer"
                 }}
               >
-                Inspect Visual Preview Mode
+                Retry Connection
               </button>
+              {isDevMode && (
+                <button
+                  type="button"
+                  onClick={() => setPreviewRole("CUSTOMER")}
+                  style={{
+                    background: "var(--color-surface)",
+                    color: "var(--color-text)",
+                    border: "1px solid var(--color-border)",
+                    padding: "10px 16px",
+                    borderRadius: "8px",
+                    fontWeight: 500,
+                    fontSize: "14px",
+                    cursor: "pointer"
+                  }}
+                >
+                  Inspect Dev Fixtures
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -302,11 +427,16 @@ export default function Workspace({ initialService }: { initialService: string }
         {/* CUSTOMER EXPERIENCE */}
         {currentRole === "CUSTOMER" && activeBoard && (
           <div>
-            <CustomerHero initialService={initialService} />
+            <CustomerHero
+              initialService={selectedService}
+              onSelectService={handleSelectService}
+            />
 
             <BookingWizard
+              initialService={selectedService}
               services={activeBoard.services}
               inspectionFeeApproved={Boolean(activeBoard.inspectionFeeApproved)}
+              inspectionFees={activeBoard.inspectionFees}
               onSubmit={handleBookingSubmit}
               busy={busy}
               apiPrefix={api}

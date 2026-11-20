@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Button } from "../ui/Button";
 
 interface SlotOption {
@@ -16,6 +16,7 @@ interface BookingWizardProps {
   services?: string[];
   availableSlots?: SlotOption[];
   inspectionFeeApproved?: boolean;
+  inspectionFees?: Record<string, number>;
   onSubmit?: (data: {
     service: string;
     wheels?: number;
@@ -60,10 +61,12 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
   services = ["Puncture assistance", "Vehicle repair", "AC repair", "TV repair", "Washing machine repair"],
   availableSlots = [],
   inspectionFeeApproved = false,
+  inspectionFees,
   onSubmit,
   onSubmitBooking,
   onCancel,
   busy = false,
+  apiPrefix = "/api/v1/work",
 }) => {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [service, setService] = useState(initialService || "Puncture assistance");
@@ -80,13 +83,61 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
   const [locating, setLocating] = useState<boolean>(false);
   const [formError, setFormError] = useState<string>("");
 
+  // Sync service whenever initialService changes from parent (e.g. hero buttons)
+  const [prevInitial, setPrevInitial] = useState(initialService);
+  if (initialService !== prevInitial) {
+    setPrevInitial(initialService);
+    setService(initialService);
+  }
+
   const isRoadside = service === "Puncture assistance";
 
-  // Price calculations
+  // Price calculations based on server inspection fee configuration
   const puncturePrice = 50 + wheels * 50;
   const tubeSurcharge = tyre === "Tube-type" ? 50 : 0;
   const totalRoadsidePrice = puncturePrice + tubeSurcharge;
-  const standardInspectionFee = inspectionFeeApproved ? (service === "Vehicle repair" ? 249 : 199) : 0;
+
+  const getInspectionFee = (srv: string): number => {
+    if (!inspectionFeeApproved || !inspectionFees) return 0;
+    const configKey =
+      srv === "AC repair" ? "inspection_fee_ac" :
+      srv === "TV repair" ? "inspection_fee_tv" :
+      srv === "Washing machine repair" ? "inspection_fee_washing_machine" :
+      srv === "Vehicle repair" ? "inspection_fee_vehicle" :
+      "inspection_fee_default";
+    return inspectionFees[configKey] ?? 0;
+  };
+
+  const standardInspectionFee = getInspectionFee(service);
+
+  // Fetch real /slots when scheduled mode is chosen for home services
+  const [fetchedSlots, setFetchedSlots] = useState<SlotOption[]>([]);
+  const [loadingSlots, setLoadingSlots] = useState(false);
+
+  useEffect(() => {
+    if (mode !== "scheduled" || isRoadside) return;
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) setLoadingSlots(true);
+    });
+    fetch(`${apiPrefix}/slots?service=${encodeURIComponent(service)}&wheels=${wheels}&lat=${lat}&lon=${lon}`)
+      .then(res => (res.ok ? res.json() : []))
+      .then((data: SlotOption[]) => {
+        if (active) {
+          setFetchedSlots(Array.isArray(data) ? data : []);
+          setLoadingSlots(false);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setFetchedSlots([]);
+          setLoadingSlots(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [service, wheels, lat, lon, mode, isRoadside, apiPrefix]);
 
   const handleAreaChange = (idx: number) => {
     setSelectedAreaIndex(idx);
@@ -198,7 +249,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
   };
 
   return (
-    <div className="card" style={{ padding: "20px", margin: "16px 0", border: "1.5px solid var(--border-light)" }}>
+    <div id="booking-wizard" className="card" style={{ padding: "20px", margin: "16px 0", border: "1.5px solid var(--border-light)" }}>
       {/* Wizard Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
         <div>
@@ -495,7 +546,11 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
 
               {mode === "scheduled" && (
                 <div style={{ marginTop: "16px" }}>
-                  {availableSlots && availableSlots.filter(s => s.service === service).length > 0 ? (
+                  {loadingSlots ? (
+                    <div style={{ padding: "10px", fontSize: "12px", color: "var(--slate-500)", fontStyle: "italic" }}>
+                      Checking technician slot openings in your area…
+                    </div>
+                  ) : (availableSlots.length > 0 || fetchedSlots.length > 0) ? (
                     <div className="form-group">
                       <label className="form-label">Select Pre-Configured Visit Slot</label>
                       <select
@@ -506,15 +561,21 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
                           setCustomDateTime("");
                         }}
                       >
-                        <option value="">-- Choose an opening --</option>
-                        {availableSlots.filter(s => s.service === service).map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {new Date(s.starts).toLocaleDateString()} at {new Date(s.starts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                          </option>
-                        ))}
+                        <option value="">-- Choose an available slot --</option>
+                        {(availableSlots.length > 0 ? availableSlots : fetchedSlots)
+                          .filter(s => !s.service || s.service === service)
+                          .map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {new Date(s.starts).toLocaleDateString()} at {new Date(s.starts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                            </option>
+                          ))}
                       </select>
                     </div>
-                  ) : null}
+                  ) : (
+                    <div style={{ background: "var(--slate-50)", padding: "10px 12px", borderRadius: "6px", fontSize: "12px", color: "var(--slate-600)", marginBottom: "12px" }}>
+                      No pre-scheduled openings in this neighborhood right now. Choose your preferred appointment date and time below:
+                    </div>
+                  )}
 
                   <div className="form-group">
                     <label className="form-label">Or Pick Preferred Appointment Time</label>
@@ -572,11 +633,11 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
               <div>
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: "13px", marginBottom: "4px" }}>
                   <span>Diagnostic Inspection Charge:</span>
-                  <strong>{standardInspectionFee > 0 ? `₹${standardInspectionFee}` : "₹0 (Complimentary / Promo)"}</strong>
+                  <strong>{standardInspectionFee > 0 ? `₹${standardInspectionFee}` : "₹0 (Unapproved / Complimentary)"}</strong>
                 </div>
                 {standardInspectionFee > 0 && (
                   <div style={{ background: "var(--teal-50)", border: "1px solid var(--teal-100)", borderRadius: "6px", padding: "8px 10px", color: "var(--teal-800)", fontSize: "12px", marginTop: "8px" }}>
-                    <strong>✓ 100% Fee Credit Guarantee:</strong> The ₹{standardInspectionFee} inspection charge is fully waived and credited towards your repair invoice when you approve the technician&apos;s quote!
+                    <strong>✓ Diagnostic Fee Credit Policy:</strong> The ₹{standardInspectionFee} inspection charge is fully credited towards your repair invoice upon approval of the technician&apos;s quotation.
                   </div>
                 )}
               </div>
