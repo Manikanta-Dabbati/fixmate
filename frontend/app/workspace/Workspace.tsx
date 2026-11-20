@@ -4,7 +4,8 @@ import {FormEvent,useCallback,useEffect,useRef,useState} from "react";
 
 type Member={id:number;name:string;role:string;subject?:string};
 type Job={has_photo:boolean;paid:boolean;id:string;service:string;state:string;issue:string;address:string;lat:number;lon:number;technician_name:string|null;quote:number|null;quote_note:string|null;rating:number|null;preferred:string|null;price:number|null;tube_price:number|null;tyre:string};
-type Board={user:Member;jobs:Job[];members:Member[];services:string[];csrf:string;online:boolean;escalationsCount?:number;skills?:{id:number;service:string;wheels:number;tube:boolean;status:string}[]};
+type SkillItem={id:number;service:string;wheels:number;tube:boolean;status:string;technician_name?:string;technician_id?:number};
+type Board={user:Member;jobs:Job[];members:Member[];services:string[];csrf:string;online:boolean;escalationsCount?:number;skills?:SkillItem[];pendingSkills?:SkillItem[]};
 const api="/api/v1/work";
 const labels:Record<string,string>={SCHEDULED:"Slot confirmed",REQUESTED:"Awaiting review",OFFERED:"Finding a technician",ASSIGNED:"Technician assigned",ARRIVED:"Technician arrived",QUOTED:"Quote awaiting approval",WORKING:"Work in progress",COMPLETED:"Completed",CANCELLED:"Cancelled",UNAVAILABLE:"No technician available"};
 const vehicle=["Two-wheeler","Three-wheeler","Four-wheeler"];
@@ -35,6 +36,19 @@ export default function Workspace({initialService}:{initialService:string}){
   },[]);
   useEffect(()=>{const ac=new AbortController();
     const initial=setTimeout(()=>void load(ac.signal),0);const t=setInterval(()=>void load(ac.signal),6000);return()=>{ac.abort();clearTimeout(initial);clearInterval(t);};},[load]);
+  useEffect(()=>{
+    if(board?.user.role!=="TECHNICIAN"||!board?.online)return;
+    const sendHeartbeat=()=>{
+      if(!navigator.geolocation)return;
+      navigator.geolocation.getCurrentPosition(
+        p=>{void send("/presence/location",{lat:p.coords.latitude,lon:p.coords.longitude});},
+        ()=>{},{timeout:10000}
+      );
+    };
+    sendHeartbeat();
+    const timer=setInterval(sendHeartbeat,60000);
+    return()=>clearInterval(timer);
+  },[board?.user.role,board?.online]);
   async function send(path:string,body?:object,method="POST"){
     if(!board||busy)return false;
     setBusy(true);setError("");
@@ -98,8 +112,20 @@ export default function Workspace({initialService}:{initialService:string}){
       {!roadside&&role==="CUSTOMER"&&<label><input type="checkbox" name="dispatch" value="true"/> Book now (urgent technician dispatch)</label>}
       <p>{roadside?("Standard repair including travel · "+[tyre!=="Tube-type"&&("Tubeless ₹"+base),tyre!=="Tubeless"&&("Tube-type ₹"+(base+50))].filter(Boolean).join(" / ")):"Review the technician’s quote before work begins."}</p></>}
       <button className="primary" disabled={busy}>{role==="TECHNICIAN"?"Save availability":"Request technician"}</button>
-      {role==="TECHNICIAN"&&board.online&&<button type="button" disabled={busy} onClick={()=>send("/availability",undefined,"DELETE")}>Go offline</button>}</form>:
-      <section className="panel"><h2>Team access</h2>{Boolean(board.escalationsCount&&board.escalationsCount>0)&&<p className="notice">⚠️ {board.escalationsCount} unallocated booking(s) require operational attention.</p>}{board.members.filter(m=>m.role!=="ADMIN").map(m=><p key={m.id}>{m.name} · #{m.id} · {m.subject} <button disabled={busy} onClick={()=>send("/technicians/"+m.id,undefined,m.role==="CUSTOMER"?"POST":"DELETE")}>{m.role==="CUSTOMER"?"Make technician":"Remove staff access"}</button></p>)}</section>}
+      {role==="TECHNICIAN"&&board.online&&<button type="button" disabled={busy} onClick={()=>send("/availability",undefined,"DELETE")}>Go offline</button>}
+      {role==="TECHNICIAN"&&<section><h3>My qualifications</h3>
+        {board.skills&&board.skills.length>0?<p>{board.skills.map(s=><span key={s.id}>{s.service} ({s.wheels}W{s.tube?", Tube":""}) · <strong>{s.status}</strong> </span>)}</p>:<p>No qualifications recorded yet.</p>}
+        <div><label>Request skill<select name="skillService" id="skillService">{board.services.map(s=><option key={s}>{s}</option>)}</select></label>
+        <label>Wheels<select name="skillWheels" id="skillWheels">{vehicle.map((v,i)=><option key={v} value={2+i}>{v}</option>)}</select></label>
+        <label><input type="checkbox" name="skillTube" id="skillTube"/> Tube repairs</label>
+        <button type="button" disabled={busy} onClick={()=>{
+          const sel=(id:string)=>(document.getElementById(id) as HTMLSelectElement|HTMLInputElement);
+          void send("/skills",{service:sel("skillService").value,wheels:Number(sel("skillWheels").value),tube:(sel("skillTube") as HTMLInputElement).checked});
+        }}>Submit qualification request</button></div>
+      </section>}</form>:
+      <section className="panel"><h2>Team access</h2>{Boolean(board.escalationsCount&&board.escalationsCount>0)&&<p className="notice">⚠️ {board.escalationsCount} unallocated booking(s) require operational attention.</p>}
+      {board.pendingSkills&&board.pendingSkills.length>0&&<div><h3>Pending qualification requests</h3>{board.pendingSkills.map(ps=><p key={ps.id}>{ps.technician_name} · {ps.service} ({ps.wheels}W{ps.tube?", Tube":""}) <button disabled={busy} onClick={()=>send("/admin/skills/"+ps.id+"/review",{action:"approve"})}>Approve</button> <button disabled={busy} onClick={()=>send("/admin/skills/"+ps.id+"/review",{action:"reject"})}>Reject</button></p>)}</div>}
+      {board.members.filter(m=>m.role!=="ADMIN").map(m=><p key={m.id}>{m.name} · #{m.id} · {m.subject} <button disabled={busy} onClick={()=>send("/technicians/"+m.id,undefined,m.role==="CUSTOMER"?"POST":"DELETE")}>{m.role==="CUSTOMER"?"Make technician":"Remove staff access"}</button></p>)}</section>}
       <section><h2>{role==="TECHNICIAN"?"Assigned work":"Bookings"}</h2>{!board.jobs.length&&<p className="empty">No bookings yet.</p>}
       {board.jobs.map(j=><article className="panel booking" key={j.id}><small>{labels[j.state]}</small><h3>{j.service}</h3><p>{j.issue}</p><p>{j.address} · {j.lat}, {j.lon}</p>
       {j.has_photo&&<a href={api+"/bookings/"+j.id+"/photo"} target="_blank" rel="noreferrer">View attached photo</a>}

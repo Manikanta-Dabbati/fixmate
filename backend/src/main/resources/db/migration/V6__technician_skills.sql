@@ -27,9 +27,11 @@ CREATE TABLE technician_skill_event (
     created_at timestamptz NOT NULL DEFAULT now()
 );
 
--- Backward compatibility: migrate any existing availability rows for confirmed technicians as pre-approved skills
+-- Backward compatibility: migrate existing historical availability rows as PENDING qualifications.
+-- An administrator must review and approve them before the technician qualifies for new dispatch or slots.
+-- Existing confirmed bookings remain active and preserved in the booking table.
 INSERT INTO technician_skill(technician, service, wheels, tube, status, created_at, updated_at)
-SELECT a.technician, a.service, a.wheels, a.tube, 'APPROVED', a.updated_at, a.updated_at
+SELECT a.technician, a.service, a.wheels, a.tube, 'PENDING', a.updated_at, a.updated_at
 FROM availability a
 JOIN member m ON m.id = a.technician AND m.role = 'TECHNICIAN'
 ON CONFLICT(technician, service) DO NOTHING;

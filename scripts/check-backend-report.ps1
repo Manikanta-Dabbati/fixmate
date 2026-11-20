@@ -40,6 +40,8 @@ $required = [ordered]@{
         'declinedScheduledOfferFreesSlotAndAdvances'
         'expiredScheduledOfferCannotBeAcceptedAndFreesSlot'
         'durationAwareCapacityRejectsOverlappingAppointment'
+        'scheduledFallbackTriesNextCandidateWithProvisionalHoldBeforeUnavailable'
+        'scheduledOfferTimeoutAdvancesToNextEligibleCandidate'
     )
     'in.fixmate.api.operations.UnifiedDispatchTest' = @(
         'immediateDispatchWorksAcrossAllServicesWith120sTimeout'
@@ -53,6 +55,10 @@ $required = [ordered]@{
         'adminCanRedispatchUnavailableBooking'
         'authorizationEnforcedOnEscalationEndpoints'
         'dashboardIncludesEscalationsCountForAdmin'
+    )
+    'in.fixmate.api.operations.MigrationUpgradeTest' = @(
+        'cleanV1ThroughV7MigrationAppliesCleanly'
+        'upgradeFromV1ToV5BaselineToV7SucceedsWithoutRepairAndPreservesBookings'
     )
     'in.fixmate.api.operations.TechnicianCapacityTest' = @(
         'immediateDispatchSkipsTechnicianCommittedToNearbyScheduledVisit'

@@ -48,9 +48,19 @@ public class WorkApi {
         int escalationsCount = u.role().equals("ADMIN")
             ? db.queryForObject("SELECT count(*) FROM booking WHERE state='UNAVAILABLE' OR array_length(attempted, 1) >= 2", Integer.class)
             : 0;
+        var pendingSkills = u.role().equals("ADMIN")
+            ? db.queryForList("""
+                SELECT s.id, s.service, s.wheels, s.tube, s.status, m.name AS technician_name, m.id AS technician_id
+                FROM technician_skill s
+                JOIN member m ON m.id = s.technician
+                WHERE s.status = 'PENDING'
+                ORDER BY s.created_at
+                """)
+            : List.of();
         return Map.of("user",u,"jobs",jobs,"members",staff,"csrf",csrf.getToken(),"services",SERVICES,"skills",skills,
             "online",!db.queryForList("SELECT 1 FROM availability WHERE technician=? AND updated_at>now()-interval '30 minutes'",u.id()).isEmpty(),
-            "escalationsCount", escalationsCount);
+            "escalationsCount", escalationsCount,
+            "pendingSkills", pendingSkills);
     }
 
     @GetMapping("/skills")
@@ -293,7 +303,12 @@ public class WorkApi {
         boolean owner=Objects.equals(b.get("customer"),u.id()), tech=Objects.equals(b.get("technician"),u.id())&&u.role().equals("TECHNICIAN");
         String state=(String)b.get("state");String next;
         switch(a.action){
-            case "cancel" -> {require(owner&&List.of("REQUESTED","OFFERED","ASSIGNED","ARRIVED","QUOTED","SCHEDULED").contains(state),HttpStatus.CONFLICT);db.update("UPDATE visit_slot SET booking=NULL WHERE booking=?",id);next="CANCELLED";}
+            case "cancel" -> {
+                require(owner&&List.of("REQUESTED","OFFERED","ASSIGNED","ARRIVED","QUOTED","SCHEDULED").contains(state),HttpStatus.CONFLICT);
+                db.update("DELETE FROM visit_slot WHERE booking=? AND provisional=true", id);
+                db.update("UPDATE visit_slot SET booking=NULL WHERE booking=?",id);
+                next="CANCELLED";
+            }
             case "assign" -> {role(u,"ADMIN");require(state.equals("REQUESTED")&&a.technician!=null,HttpStatus.CONFLICT);
                 var preferred=db.queryForObject("SELECT preferred FROM booking WHERE id=?",OffsetDateTime.class,id);
                 var at=preferred==null?OffsetDateTime.now():preferred;
@@ -327,12 +342,18 @@ public class WorkApi {
             case "accept","decline" -> {require(tech&&state.equals("OFFERED")&&Boolean.TRUE.equals(db.queryForObject("SELECT expires>clock_timestamp() FROM booking WHERE id=?",Boolean.class,id)),HttpStatus.CONFLICT);
                 if(a.action.equals("decline")){
                     dispatch.event(id,"DECLINED",u.id());
+                    db.update("DELETE FROM visit_slot WHERE booking=? AND provisional=true", id);
                     db.update("UPDATE visit_slot SET booking=NULL WHERE booking=?",id);
                     dispatch.offer(id);
                     return;
                 }
                 var preferred=db.queryForObject("SELECT preferred FROM booking WHERE id=?",OffsetDateTime.class,id);
-                next=preferred!=null?"SCHEDULED":"ASSIGNED";
+                if(preferred!=null) {
+                    db.update("UPDATE visit_slot SET provisional=false WHERE booking=?", id);
+                    next="SCHEDULED";
+                } else {
+                    next="ASSIGNED";
+                }
             }
             case "arrive" -> {
                 require(tech && (state.equals("ASSIGNED") || state.equals("SCHEDULED")),HttpStatus.CONFLICT);

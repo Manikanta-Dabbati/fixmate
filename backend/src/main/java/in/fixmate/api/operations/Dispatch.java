@@ -18,18 +18,24 @@ class Dispatch {
     final JdbcTemplate db;
     final Duration urgentOfferTimeout;
     final Duration scheduledOfferTimeout;
+    final double initialRadiusKm;
+    final double maxRadiusKm;
 
     @Autowired
     Dispatch(JdbcTemplate db,
              @Value("${fixmate.dispatch.urgent-offer-timeout:120s}") Duration urgentOfferTimeout,
-             @Value("${fixmate.dispatch.scheduled-offer-timeout:300s}") Duration scheduledOfferTimeout) {
+             @Value("${fixmate.dispatch.scheduled-offer-timeout:300s}") Duration scheduledOfferTimeout,
+             @Value("${fixmate.dispatch.radius.initial-km:15.0}") double initialRadiusKm,
+             @Value("${fixmate.dispatch.radius.max-km:25.0}") double maxRadiusKm) {
         this.db = db;
         this.urgentOfferTimeout = urgentOfferTimeout != null ? urgentOfferTimeout : URGENT_OFFER_TIMEOUT;
         this.scheduledOfferTimeout = scheduledOfferTimeout != null ? scheduledOfferTimeout : SCHEDULED_OFFER_TIMEOUT;
+        this.initialRadiusKm = initialRadiusKm > 0 ? initialRadiusKm : 15.0;
+        this.maxRadiusKm = maxRadiusKm > 0 ? maxRadiusKm : 25.0;
     }
 
     Dispatch(JdbcTemplate db) {
-        this(db, URGENT_OFFER_TIMEOUT, SCHEDULED_OFFER_TIMEOUT);
+        this(db, URGENT_OFFER_TIMEOUT, SCHEDULED_OFFER_TIMEOUT, 15.0, 25.0);
     }
 
     public Duration getUrgentOfferTimeout() {
@@ -61,22 +67,79 @@ class Dispatch {
             """, Long.class, id, maxRadiusKm);
     }
 
+    record ScheduledCandidate(long technician, UUID slotId) {}
+
+    private ScheduledCandidate findScheduledCandidate(UUID bookingId, double maxRadius) {
+        var rows = db.queryForList("""
+            SELECT m.id AS technician, s.id AS slot_id
+            FROM member m
+            JOIN booking b ON b.id = ?
+            JOIN technician_skill ts ON ts.technician = m.id AND ts.service = b.service AND ts.status = 'APPROVED'
+            LEFT JOIN visit_slot s ON s.technician = m.id AND s.service = b.service AND s.starts = b.preferred AND s.booking IS NULL
+            WHERE m.role = 'TECHNICIAN'
+            AND ts.wheels >= b.wheels
+            AND NOT (m.id = ANY(b.attempted))
+            AND NOT fixmate_technician_busy(m.id, b.preferred, b.id)
+            AND 111*sqrt(power(COALESCE(s.lat, b.lat)-b.lat, 2) + power((COALESCE(s.lon, b.lon)-b.lon)*cos(radians(b.lat)), 2)) <= ?
+            ORDER BY (s.id IS NOT NULL) DESC,
+                     power(COALESCE(s.lat, b.lat)-b.lat, 2) + power((COALESCE(s.lon, b.lon)-b.lon)*cos(radians(b.lat)), 2),
+                     (SELECT avg(rating) FROM booking WHERE technician = m.id) DESC NULLS LAST,
+                     m.id LIMIT 1
+            """, bookingId, maxRadius);
+        if (rows.isEmpty()) return null;
+        var r = rows.get(0);
+        long tech = ((Number)r.get("technician")).longValue();
+        UUID slot = (UUID)r.get("slot_id");
+        return new ScheduledCandidate(tech, slot);
+    }
+
     void offer(UUID id) {
-        var bookingRows = db.queryForList("SELECT service, preferred FROM booking WHERE id=?", id);
+        var bookingRows = db.queryForList("SELECT service, preferred, wheels, lat, lon FROM booking WHERE id=?", id);
         if (bookingRows.isEmpty()) return;
-        boolean isScheduled = bookingRows.get(0).get("preferred") != null;
+        var bRow = bookingRows.get(0);
+        boolean isScheduled = bRow.get("preferred") != null;
+
         if (isScheduled) {
-            db.update("UPDATE booking SET state='UNAVAILABLE',technician=NULL,expires=NULL WHERE id=?", id);
-            event(id, "UNAVAILABLE", null);
+            // Clean up any provisional hold for this booking from the previous candidate
+            db.update("DELETE FROM visit_slot WHERE booking=? AND provisional=true", id);
+            db.update("UPDATE visit_slot SET booking=NULL WHERE booking=?", id);
+
+            int timeoutSecs = (int)getScheduledOfferTimeout().toSeconds();
+            var candidate = findScheduledCandidate(id, initialRadiusKm);
+            if (candidate == null) {
+                candidate = findScheduledCandidate(id, maxRadiusKm);
+            }
+
+            if (candidate == null) {
+                db.update("UPDATE booking SET state='UNAVAILABLE',technician=NULL,expires=NULL WHERE id=?", id);
+                event(id, "UNAVAILABLE", null);
+            } else {
+                long tech = candidate.technician();
+                UUID slotId = candidate.slotId();
+                if (slotId != null) {
+                    db.update("UPDATE visit_slot SET booking=? WHERE id=?", id, slotId);
+                } else {
+                    db.update("""
+                        INSERT INTO visit_slot(id,technician,service,starts,wheels,lat,lon,booking,provisional)
+                        VALUES(?,?,?,?,?,?,?,?,true)
+                        """, UUID.randomUUID(), tech, bRow.get("service"), bRow.get("preferred"),
+                        bRow.get("wheels"), bRow.get("lat"), bRow.get("lon"), id);
+                }
+                db.update("""
+                    UPDATE booking SET state='OFFERED',technician=?,attempted=array_append(attempted,?::bigint),
+                           expires=clock_timestamp()+make_interval(secs => ?) WHERE id=?
+                    """, tech, tech, timeoutSecs, id);
+                event(id, "OFFERED", null);
+            }
             return;
         }
 
         int timeoutSecs = (int)getUrgentOfferTimeout().toSeconds();
 
-        // Progressive search radius: initial 15 km, expanding up to 25 km
-        var candidates = findCandidates(id, 15.0);
+        // Progressive search radius: initial configurable estimate, expanding up to max operational boundary
+        var candidates = findCandidates(id, initialRadiusKm);
         if (candidates.isEmpty()) {
-            candidates = findCandidates(id, 25.0);
+            candidates = findCandidates(id, maxRadiusKm);
         }
 
         if (candidates.isEmpty()) {
@@ -92,6 +155,7 @@ class Dispatch {
     public void expire() {
         lock();
         for(UUID id:db.queryForList("SELECT id FROM booking WHERE state='OFFERED' AND expires<=clock_timestamp() ORDER BY expires LIMIT 100",UUID.class)) {
+            db.update("DELETE FROM visit_slot WHERE booking=? AND provisional=true", id);
             db.update("UPDATE visit_slot SET booking=NULL WHERE booking=?", id);
             offer(id);
         }

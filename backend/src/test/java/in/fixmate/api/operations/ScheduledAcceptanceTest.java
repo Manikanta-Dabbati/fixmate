@@ -68,8 +68,13 @@ class ScheduledAcceptanceTest {
     }
 
     @AfterEach void cleanup() {
+        db.update("DELETE FROM visit_slot WHERE booking IN (SELECT id FROM booking WHERE customer IN (SELECT id FROM member WHERE subject LIKE 'customer-sched-%'))");
+        db.update("UPDATE visit_slot SET booking=NULL WHERE booking IN (SELECT id FROM booking WHERE customer IN (SELECT id FROM member WHERE subject LIKE 'customer-sched-%'))");
         db.update("DELETE FROM availability WHERE technician IN (SELECT id FROM member WHERE subject LIKE 'sched-acc-%')");
         db.update("DELETE FROM technician_skill WHERE technician IN (SELECT id FROM member WHERE subject LIKE 'sched-acc-%')");
+        db.update("DELETE FROM visit_slot WHERE technician IN (SELECT id FROM member WHERE subject LIKE 'sched-acc-%')");
+        db.update("DELETE FROM booking_event WHERE booking IN (SELECT id FROM booking WHERE customer IN (SELECT id FROM member WHERE subject LIKE 'customer-sched-%'))");
+        db.update("DELETE FROM booking WHERE customer IN (SELECT id FROM member WHERE subject LIKE 'customer-sched-%')");
     }
 
     @Test void scheduledSlotBookingCreatesOfferWith300sTimeoutAndRequiresAcceptance() throws Exception {
@@ -110,6 +115,8 @@ class ScheduledAcceptanceTest {
         String tech = "sched-acc-" + UUID.randomUUID();
         long techId = createTechnician(tech);
         approveSkill(techId, "AC repair", 4, false);
+        db.update("DELETE FROM technician_skill WHERE service='AC repair' AND technician != ?", techId);
+        db.update("DELETE FROM visit_slot WHERE service='AC repair' AND technician != ?", techId);
 
         OffsetDateTime starts = OffsetDateTime.now().plusDays(3).withNano(0);
         assertEquals(200, postAction(tech, "/slots", Map.of(
@@ -139,6 +146,8 @@ class ScheduledAcceptanceTest {
         String tech = "sched-acc-" + UUID.randomUUID();
         long techId = createTechnician(tech);
         approveSkill(techId, "AC repair", 4, false);
+        db.update("DELETE FROM technician_skill WHERE service='AC repair' AND technician != ?", techId);
+        db.update("DELETE FROM visit_slot WHERE service='AC repair' AND technician != ?", techId);
 
         OffsetDateTime starts = OffsetDateTime.now().plusDays(4).withNano(0);
         assertEquals(200, postAction(tech, "/slots", Map.of(
@@ -189,5 +198,97 @@ class ScheduledAcceptanceTest {
 
         // An appointment outside the 120 min window (starts + 150 mins) is NOT busy
         assertFalse(db.queryForObject("SELECT fixmate_technician_busy(?, ?, NULL)", Boolean.class, techId, starts.plusMinutes(150)));
+    }
+
+    @Test void scheduledFallbackTriesNextCandidateWithProvisionalHoldBeforeUnavailable() throws Exception {
+        String tech1 = "sched-acc-" + UUID.randomUUID();
+        long tech1Id = createTechnician(tech1);
+        approveSkill(tech1Id, "AC repair", 4, false);
+
+        String tech2 = "sched-acc-" + UUID.randomUUID();
+        long tech2Id = createTechnician(tech2);
+        approveSkill(tech2Id, "AC repair", 4, false);
+        db.update("DELETE FROM technician_skill WHERE service='AC repair' AND technician NOT IN (?, ?)", tech1Id, tech2Id);
+        db.update("DELETE FROM visit_slot WHERE service='AC repair' AND technician NOT IN (?, ?)", tech1Id, tech2Id);
+
+        OffsetDateTime starts = OffsetDateTime.now().plusDays(6).withNano(0);
+        assertEquals(200, postAction(tech1, "/slots", Map.of(
+            "service", "AC repair", "starts", starts.toString(), "wheels", 4, "lat", 17.4, "lon", 78.4
+        )));
+        UUID slot1 = db.queryForObject("SELECT id FROM visit_slot WHERE technician=? AND service='AC repair'", UUID.class, tech1Id);
+
+        UUID bookingId = UUID.randomUUID();
+        assertEquals(200, postAction("customer-sched-5", "/bookings", Map.of(
+            "id", bookingId, "service", "AC repair", "wheels", 4, "tyre", "Unknown",
+            "lat", 17.4, "lon", 78.4, "address", "Residence", "issue", "Cooling failure", "slot", slot1
+        )));
+
+        // Tech 1 has the active offer
+        assertEquals("OFFERED", db.queryForObject("SELECT state FROM booking WHERE id=?", String.class, bookingId));
+        assertEquals(tech1Id, db.queryForObject("SELECT technician FROM booking WHERE id=?", Long.class, bookingId));
+
+        // Tech 1 declines -> automatic scheduled fallback to Tech 2 with provisional appointment hold
+        assertEquals(200, postAction(tech1, "/bookings/" + bookingId, Map.of("action", "decline")));
+
+        // Tech 1's slot hold is released
+        assertNull(db.queryForObject("SELECT booking FROM visit_slot WHERE id=?", UUID.class, slot1));
+
+        // Booking remains OFFERED to Tech 2!
+        assertEquals("OFFERED", db.queryForObject("SELECT state FROM booking WHERE id=?", String.class, bookingId));
+        assertEquals(tech2Id, db.queryForObject("SELECT technician FROM booking WHERE id=?", Long.class, bookingId));
+
+        // Provisional hold exists on visit_slot for Tech 2
+        UUID provSlot = db.queryForObject("SELECT id FROM visit_slot WHERE technician=? AND booking=?", UUID.class, tech2Id, bookingId);
+        assertNotNull(provSlot);
+        assertTrue(db.queryForObject("SELECT provisional FROM visit_slot WHERE id=?", Boolean.class, provSlot));
+
+        // Tech 2 accepts -> confirms appointment and clears provisional flag
+        assertEquals(200, postAction(tech2, "/bookings/" + bookingId, Map.of("action", "accept")));
+        assertEquals("SCHEDULED", db.queryForObject("SELECT state FROM booking WHERE id=?", String.class, bookingId));
+        assertFalse(db.queryForObject("SELECT provisional FROM visit_slot WHERE id=?", Boolean.class, provSlot));
+    }
+
+    @Test void scheduledOfferTimeoutAdvancesToNextEligibleCandidate() throws Exception {
+        String tech1 = "sched-acc-" + UUID.randomUUID();
+        long tech1Id = createTechnician(tech1);
+        approveSkill(tech1Id, "AC repair", 4, false);
+
+        String tech2 = "sched-acc-" + UUID.randomUUID();
+        long tech2Id = createTechnician(tech2);
+        approveSkill(tech2Id, "AC repair", 4, false);
+        db.update("DELETE FROM technician_skill WHERE service='AC repair' AND technician NOT IN (?, ?)", tech1Id, tech2Id);
+        db.update("DELETE FROM visit_slot WHERE service='AC repair' AND technician NOT IN (?, ?)", tech1Id, tech2Id);
+
+        OffsetDateTime starts = OffsetDateTime.now().plusDays(7).withNano(0);
+        assertEquals(200, postAction(tech1, "/slots", Map.of(
+            "service", "AC repair", "starts", starts.toString(), "wheels", 4, "lat", 17.4, "lon", 78.4
+        )));
+        UUID slot1 = db.queryForObject("SELECT id FROM visit_slot WHERE technician=? AND service='AC repair'", UUID.class, tech1Id);
+
+        UUID bookingId = UUID.randomUUID();
+        assertEquals(200, postAction("customer-sched-6", "/bookings", Map.of(
+            "id", bookingId, "service", "AC repair", "wheels", 4, "tyre", "Unknown",
+            "lat", 17.4, "lon", 78.4, "address", "Residence", "issue", "No cooling", "slot", slot1
+        )));
+
+        // Force expiry on Tech 1's offer
+        db.update("UPDATE booking SET expires = clock_timestamp() - interval '1 second' WHERE id=?", bookingId);
+
+        // Expiration processor runs -> advances to Tech 2 with provisional hold
+        dispatch.expire();
+
+        // Tech 1's slot hold was released
+        assertNull(db.queryForObject("SELECT booking FROM visit_slot WHERE id=?", UUID.class, slot1));
+
+        // Tech 2 receives offer
+        assertEquals("OFFERED", db.queryForObject("SELECT state FROM booking WHERE id=?", String.class, bookingId));
+        assertEquals(tech2Id, db.queryForObject("SELECT technician FROM booking WHERE id=?", Long.class, bookingId));
+
+        // Tech 2 also declines -> all candidates exhausted -> transitions to UNAVAILABLE
+        assertEquals(200, postAction(tech2, "/bookings/" + bookingId, Map.of("action", "decline")));
+        assertEquals("UNAVAILABLE", db.queryForObject("SELECT state FROM booking WHERE id=?", String.class, bookingId));
+        assertNull(db.queryForObject("SELECT technician FROM booking WHERE id=?", Long.class, bookingId));
+        // Provisional hold is cleaned up
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM visit_slot WHERE booking=?", Integer.class, bookingId));
     }
 }
