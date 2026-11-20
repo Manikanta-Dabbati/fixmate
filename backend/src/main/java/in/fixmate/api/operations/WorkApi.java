@@ -23,7 +23,23 @@ public class WorkApi {
         Boolean dispatch, String mode) {}
     record Shift(@NotBlank String service,@Min(2) @Max(4) int wheels,boolean tube,
         @NotNull @DecimalMin("-90") @DecimalMax("90") Double lat,@NotNull @DecimalMin("-180") @DecimalMax("180") Double lon) {}
-    record Action(@NotBlank String action,Long technician,@Min(1) @Max(1000000) Integer amount,@Size(max=500) String note,@Size(max=500) String reason) {}
+    record QuoteItemLine(@NotBlank String description, String type, @Min(1) int quantity, @Min(0) int unitPrice) {}
+    record Action(
+        @NotBlank String action,
+        Long technician,
+        @Min(1) @Max(1000000) Integer amount,
+        @Size(max=500) String note,
+        @Size(max=500) String reason,
+        List<@Valid QuoteItemLine> items,
+        String method,
+        String paymentRef
+    ) {
+        public Action(String action, Long technician, Integer amount, String note, String reason) {
+            this(action, technician, amount, note, reason, null, null, null);
+        }
+    }
+    record ChatMessage(@NotBlank @Size(max=1000) String message, @Size(max=500) String attachmentUrl) {}
+    record PaymentVerification(@Size(max=500) String notes) {}
     record SkillRequest(@NotBlank String service,@Min(2) @Max(4) int wheels,boolean tube) {}
     record SkillReview(@NotBlank String action,@Size(max=500) String note) {}
     record LocationUpdate(@NotNull @DecimalMin("-90") @DecimalMax("90") Double lat,@NotNull @DecimalMin("-180") @DecimalMax("180") Double lon) {}
@@ -41,7 +57,7 @@ public class WorkApi {
         return OffsetDateTime.parse(obj.toString());
     }
     private static void role(Members.User user,String role){require(user.role().equals(role),HttpStatus.FORBIDDEN);}
-    private static final String COLUMNS="b.id,b.service,b.wheels,b.tyre,b.address,b.lat,b.lon,b.issue,b.preferred,b.state,b.technician,b.price,b.tube_price,b.quote,b.quote_note,b.rating,b.paid,b.departed_at,b.arrived_at,b.delay_alerted,b.cancel_reason,EXISTS(SELECT 1 FROM booking_photo p WHERE p.booking=b.id) AS has_photo,b.created_at,t.name AS technician_name";
+    private static final String COLUMNS="b.id,b.service,b.wheels,b.tyre,b.address,b.lat,b.lon,b.issue,b.preferred,b.state,b.technician,b.price,b.tube_price,b.quote,b.quote_note,b.rating,b.paid,b.departed_at,b.arrived_at,b.delay_alerted,b.cancel_reason,b.inspection_fee,b.inspection_fee_waived,b.payment_method,b.payment_ref,b.paid_at,EXISTS(SELECT 1 FROM booking_photo p WHERE p.booking=b.id) AS has_photo,b.created_at,t.name AS technician_name";
 
     @GetMapping("/dashboard")
     public Map<String,Object> dashboard(@AuthenticationPrincipal OidcUser auth,CsrfToken csrf){
@@ -59,6 +75,9 @@ public class WorkApi {
         int delaysCount = u.role().equals("ADMIN")
             ? db.queryForObject("SELECT count(*) FROM booking WHERE delay_alerted = true", Integer.class)
             : 0;
+        int unverifiedPaymentsCount = u.role().equals("ADMIN")
+            ? db.queryForObject("SELECT count(*) FROM booking_payment WHERE status='COLLECTED' AND method='CASH'", Integer.class)
+            : 0;
         var pendingSkills = u.role().equals("ADMIN")
             ? db.queryForList("""
                 SELECT s.id, s.service, s.wheels, s.tube, s.status, m.name AS technician_name, m.id AS technician_id
@@ -68,11 +87,19 @@ public class WorkApi {
                 ORDER BY s.created_at
                 """)
             : List.of();
-        return Map.of("user",u,"jobs",jobs,"members",staff,"csrf",csrf.getToken(),"services",SERVICES,"skills",skills,
-            "online",!db.queryForList("SELECT 1 FROM availability WHERE technician=? AND updated_at>now()-interval '30 minutes'",u.id()).isEmpty(),
-            "escalationsCount", escalationsCount,
-            "delaysCount", delaysCount,
-            "pendingSkills", pendingSkills);
+        Map<String, Object> resp = new HashMap<>();
+        resp.put("user", u);
+        resp.put("jobs", jobs);
+        resp.put("members", staff);
+        resp.put("csrf", csrf.getToken());
+        resp.put("services", SERVICES);
+        resp.put("skills", skills);
+        resp.put("online", !db.queryForList("SELECT 1 FROM availability WHERE technician=? AND updated_at>now()-interval '30 minutes'", u.id()).isEmpty());
+        resp.put("escalationsCount", escalationsCount);
+        resp.put("delaysCount", delaysCount);
+        resp.put("unverifiedPaymentsCount", unverifiedPaymentsCount);
+        resp.put("pendingSkills", pendingSkills);
+        return resp;
     }
 
     @GetMapping("/skills")
@@ -397,6 +424,20 @@ public class WorkApi {
                     FROM booking WHERE id=?
                     """,Boolean.class,u.id(),id,id)),HttpStatus.CONFLICT);
                 db.update("UPDATE booking SET arrived_at=now() WHERE id=?", id);
+                String srv = (String) b.get("service");
+                if (!"Puncture assistance".equals(srv) && b.get("inspection_fee") == null) {
+                    String feeKey = switch (srv) {
+                        case "AC repair" -> "inspection_fee_ac";
+                        case "TV repair" -> "inspection_fee_tv";
+                        case "Washing machine repair" -> "inspection_fee_washing_machine";
+                        case "Vehicle repair" -> "inspection_fee_vehicle";
+                        default -> "inspection_fee_default";
+                    };
+                    Integer stdFee = db.queryForObject(
+                        "SELECT COALESCE((SELECT config_value::int FROM fixmate_operation_config WHERE config_key=?), 199)",
+                        Integer.class, feeKey);
+                    db.update("UPDATE booking SET inspection_fee=? WHERE id=?", stdFee, id);
+                }
                 next="ARRIVED";
             }
             case "replace" -> {
@@ -425,12 +466,129 @@ public class WorkApi {
                 dispatch.event(id, "CUSTOMER_WAITS", u.id());
                 return;
             }
-            case "quote" -> {require(tech&&List.of("ARRIVED","QUOTED","WORKING").contains(state)&&a.amount()!=null&&a.note()!=null&&!a.note().isBlank(),HttpStatus.CONFLICT);
-                db.update("UPDATE booking SET quote=?,quote_note=? WHERE id=?",a.amount(),a.note(),id);next="QUOTED";}
-            case "approve" -> {require(owner&&state.equals("QUOTED")&&Objects.equals(a.amount(),b.get("quote"))&&Objects.equals(a.note(),b.get("quote_note")),HttpStatus.CONFLICT);next="WORKING";}
+            case "quote" -> {
+                require(tech && List.of("ARRIVED","QUOTED","WORKING").contains(state), HttpStatus.CONFLICT);
+                int total;
+                String quoteNote = a.note() != null && !a.note().isBlank() ? a.note().strip() : "Quotation for service";
+                if (a.items() != null && !a.items().isEmpty()) {
+                    int calculated = 0;
+                    for (var it : a.items()) {
+                        require(it.quantity() >= 1 && it.unitPrice() >= 0, HttpStatus.BAD_REQUEST);
+                        calculated += it.quantity() * it.unitPrice();
+                    }
+                    if (a.amount() != null) {
+                        require(a.amount() == calculated, HttpStatus.BAD_REQUEST);
+                        total = a.amount();
+                    } else {
+                        total = calculated;
+                    }
+                } else {
+                    require(a.amount() != null && a.amount() >= 1 && a.note() != null && !a.note().isBlank(), HttpStatus.CONFLICT);
+                    total = a.amount();
+                }
+
+                int version = db.queryForObject(
+                    "SELECT COALESCE(MAX(version), 0) + 1 FROM booking_quote WHERE booking=?",
+                    Integer.class, id);
+
+                db.update("UPDATE booking_quote SET status='SUPERSEDED' WHERE booking=? AND status='PENDING_APPROVAL'", id);
+
+                long quoteId = db.queryForObject("""
+                    INSERT INTO booking_quote(booking, version, status, total_amount, notes, created_by)
+                    VALUES(?,?, 'PENDING_APPROVAL', ?, ?, ?) RETURNING id
+                    """, Long.class, id, version, total, quoteNote, u.id());
+
+                if (a.items() != null && !a.items().isEmpty()) {
+                    for (var it : a.items()) {
+                        db.update("""
+                            INSERT INTO booking_quote_item(quote_id, booking, item_type, description, quantity, unit_price, total_price)
+                            VALUES(?,?,?,?,?,?,?)
+                            """, quoteId, id, it.type() != null ? it.type() : "PART", it.description().strip(),
+                            it.quantity(), it.unitPrice(), it.quantity() * it.unitPrice());
+                    }
+                } else {
+                    db.update("""
+                        INSERT INTO booking_quote_item(quote_id, booking, item_type, description, quantity, unit_price, total_price)
+                        VALUES(?,?, 'DIAGNOSTIC', ?, 1, ?, ?)
+                        """, quoteId, id, quoteNote, total, total);
+                }
+
+                db.update("UPDATE booking SET quote=?, quote_note=? WHERE id=?", total, quoteNote, id);
+                next="QUOTED";
+            }
+            case "approve" -> {
+                require(owner && state.equals("QUOTED") && Objects.equals(a.amount(), b.get("quote"))
+                    && (a.note() == null || Objects.equals(a.note(), b.get("quote_note"))), HttpStatus.CONFLICT);
+                db.update("""
+                    UPDATE booking_quote SET status='APPROVED', resolved_at=now(), resolved_by=?
+                    WHERE booking=? AND status='PENDING_APPROVAL'
+                    """, u.id(), id);
+                db.update("UPDATE booking SET inspection_fee_waived=true WHERE id=?", id);
+                next="WORKING";
+            }
+            case "decline_quote" -> {
+                require(owner && state.equals("QUOTED"), HttpStatus.CONFLICT);
+                db.update("""
+                    UPDATE booking_quote SET status='REJECTED', resolved_at=now(), resolved_by=?
+                    WHERE booking=? AND status='PENDING_APPROVAL'
+                    """, u.id(), id);
+                dispatch.event(id, "QUOTE_DECLINED", u.id());
+                return;
+            }
             case "complete" -> {require(tech&&state.equals("WORKING"),HttpStatus.CONFLICT);next="COMPLETED";}
-            case "paid" -> {role(u,"ADMIN");require(state.equals("COMPLETED")&&b.get("quote")!=null,HttpStatus.CONFLICT);
-                db.update("UPDATE booking SET paid=true WHERE id=?",id);dispatch.event(id,"PAYMENT_RECORDED",u.id());return;}
+            case "pay", "paid" -> {
+                boolean isAdmin = u.role().equals("ADMIN");
+                boolean isTech = Objects.equals(b.get("technician"), u.id()) && u.role().equals("TECHNICIAN");
+                boolean isCust = Objects.equals(b.get("customer"), u.id());
+                require(isAdmin || isTech || isCust, HttpStatus.FORBIDDEN);
+
+                require(!Boolean.TRUE.equals(b.get("paid")), HttpStatus.CONFLICT);
+
+                Integer expected;
+                String paymentType;
+                if (state.equals("COMPLETED") || state.equals("WORKING")) {
+                    if (b.get("quote") != null) {
+                        expected = (Integer) b.get("quote");
+                        paymentType = "FULL_QUOTE";
+                    } else {
+                        String tyre = (String) b.get("tyre");
+                        expected = "Tube-type".equals(tyre) ? (Integer) b.get("tube_price") : (Integer) b.get("price");
+                        paymentType = "STANDARD_REPAIR";
+                    }
+                } else if (List.of("ARRIVED", "QUOTED").contains(state)) {
+                    require(b.get("inspection_fee") != null, HttpStatus.CONFLICT);
+                    expected = (Integer) b.get("inspection_fee");
+                    paymentType = "INSPECTION_FEE";
+                } else {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Payment cannot be recorded in state: " + state);
+                }
+
+                int payAmount = a.amount() != null ? a.amount() : (expected != null ? expected : 0);
+                require(expected == null || payAmount == expected, HttpStatus.BAD_REQUEST);
+
+                String method = a.method() != null ? a.method().toUpperCase() : "CASH";
+                require(List.of("CASH", "COMPANY_UPI").contains(method), HttpStatus.BAD_REQUEST);
+
+                String ref = a.paymentRef() != null && !a.paymentRef().isBlank() ? a.paymentRef().strip() : null;
+                String status = isAdmin ? "VERIFIED" : "COLLECTED";
+
+                db.update("""
+                    INSERT INTO booking_payment(booking, amount, method, payment_type, status, collected_by, transaction_ref, notes, verified_by, verified_at)
+                    VALUES(?,?,?,?,?,?,?,?,?,?)
+                    """, id, payAmount, method, paymentType, status, u.id(), ref, a.note(),
+                    isAdmin ? u.id() : null, isAdmin ? OffsetDateTime.now() : null);
+
+                db.update("""
+                    UPDATE booking SET paid=true, payment_method=?, payment_ref=?, paid_at=now() WHERE id=?
+                    """, method, ref, id);
+
+                if (!state.equals("COMPLETED")) {
+                    db.update("UPDATE booking SET state='COMPLETED' WHERE id=?", id);
+                    dispatch.event(id, "COMPLETED", u.id());
+                }
+                dispatch.event(id, "PAYMENT_RECORDED", u.id());
+                return;
+            }
             case "rate" -> {require(owner&&state.equals("COMPLETED")&&b.get("rating")==null&&a.amount()!=null&&a.amount()<=5,HttpStatus.CONFLICT);
                 db.update("UPDATE booking SET rating=? WHERE id=?",a.amount(),id);return;}
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
@@ -584,5 +742,243 @@ public class WorkApi {
         int updated = db.update("UPDATE booking SET delay_alerted=false WHERE id=?", id);
         require(updated == 1, HttpStatus.NOT_FOUND);
         dispatch.event(id, "DELAY_RESOLVED", u.id());
+    }
+
+    @GetMapping("/bookings/{id}/messages")
+    public List<Map<String, Object>> getMessages(@AuthenticationPrincipal OidcUser auth, @PathVariable UUID id) {
+        var u = members.current(auth);
+        var rows = db.queryForList("SELECT customer, technician FROM booking WHERE id=?", id);
+        require(!rows.isEmpty(), HttpStatus.NOT_FOUND);
+        var b = rows.get(0);
+        boolean owner = Objects.equals(b.get("customer"), u.id());
+        boolean tech = Objects.equals(b.get("technician"), u.id());
+        boolean admin = "ADMIN".equals(u.role());
+        require(owner || tech || admin, HttpStatus.FORBIDDEN);
+        return db.queryForList("""
+            SELECT m.id, m.booking, m.sender, m.sender_name, m.sender_role, m.message, m.attachment_url, m.created_at
+            FROM booking_message m
+            WHERE m.booking = ?
+            ORDER BY m.created_at ASC
+            """, id);
+    }
+
+    @PostMapping("/bookings/{id}/messages") @Transactional
+    public Map<String, Object> postMessage(@AuthenticationPrincipal OidcUser auth, @PathVariable UUID id, @Valid @RequestBody ChatMessage msg) {
+        var u = members.current(auth); dispatch.lock();
+        var rows = db.queryForList("SELECT customer, technician FROM booking WHERE id=?", id);
+        require(!rows.isEmpty(), HttpStatus.NOT_FOUND);
+        var b = rows.get(0);
+        boolean owner = Objects.equals(b.get("customer"), u.id());
+        boolean tech = Objects.equals(b.get("technician"), u.id());
+        boolean admin = "ADMIN".equals(u.role());
+        require(owner || tech || admin, HttpStatus.FORBIDDEN);
+        long msgId = db.queryForObject("""
+            INSERT INTO booking_message(booking, sender, sender_name, sender_role, message, attachment_url)
+            VALUES(?,?,?,?,?,?) RETURNING id
+            """, Long.class, id, u.id(), u.name(), u.role(), msg.message().strip(), msg.attachmentUrl());
+        dispatch.event(id, "CHAT_MESSAGE", u.id());
+        return Map.of("id", msgId, "status", "SENT");
+    }
+
+    @GetMapping("/bookings/{id}/quotes")
+    public List<Map<String, Object>> getQuotes(@AuthenticationPrincipal OidcUser auth, @PathVariable UUID id) {
+        var u = members.current(auth);
+        var rows = db.queryForList("SELECT customer, technician FROM booking WHERE id=?", id);
+        require(!rows.isEmpty(), HttpStatus.NOT_FOUND);
+        var b = rows.get(0);
+        boolean owner = Objects.equals(b.get("customer"), u.id());
+        boolean tech = Objects.equals(b.get("technician"), u.id());
+        boolean admin = "ADMIN".equals(u.role());
+        require(owner || tech || admin, HttpStatus.FORBIDDEN);
+        var quotes = db.queryForList("""
+            SELECT q.id, q.booking, q.version, q.status, q.total_amount, q.notes,
+                   q.created_by, m.name AS creator_name, q.created_at, q.resolved_at
+            FROM booking_quote q
+            JOIN member m ON m.id = q.created_by
+            WHERE q.booking = ?
+            ORDER BY q.version DESC
+            """, id);
+        for (var q : quotes) {
+            long qId = ((Number) q.get("id")).longValue();
+            var items = db.queryForList("""
+                SELECT id, item_type, description, quantity, unit_price, total_price
+                FROM booking_quote_item WHERE quote_id = ? ORDER BY id ASC
+                """, qId);
+            q.put("items", items);
+        }
+        return quotes;
+    }
+
+    @GetMapping("/bookings/{id}/upi-intent")
+    public Map<String, Object> getUpiIntent(@AuthenticationPrincipal OidcUser auth, @PathVariable UUID id) {
+        var u = members.current(auth);
+        var rows = db.queryForList("""
+            SELECT b.id, b.customer, b.technician, b.service, b.state, b.quote, b.price, b.tube_price, b.tyre,
+                   b.inspection_fee, b.paid
+            FROM booking b WHERE b.id = ?
+            """, id);
+        require(!rows.isEmpty(), HttpStatus.NOT_FOUND);
+        var b = rows.get(0);
+        boolean owner = Objects.equals(b.get("customer"), u.id());
+        boolean tech = Objects.equals(b.get("technician"), u.id());
+        boolean admin = "ADMIN".equals(u.role());
+        require(owner || tech || admin, HttpStatus.FORBIDDEN);
+
+        int amount = 0;
+        if (b.get("quote") != null) {
+            amount = (Integer) b.get("quote");
+        } else if ("Puncture assistance".equals(b.get("service"))) {
+            amount = "Tube-type".equals(b.get("tyre")) ? (Integer) b.get("tube_price") : (Integer) b.get("price");
+        } else if (b.get("inspection_fee") != null) {
+            amount = (Integer) b.get("inspection_fee");
+        }
+
+        String vpa = db.queryForObject(
+            "SELECT COALESCE((SELECT config_value FROM fixmate_operation_config WHERE config_key='company_upi_vpa'), 'fixmate@icici')",
+            String.class);
+        String name = db.queryForObject(
+            "SELECT COALESCE((SELECT config_value FROM fixmate_operation_config WHERE config_key='company_upi_name'), 'Fixmate Services')",
+            String.class);
+
+        String shortId = id.toString().substring(0, 8);
+        String intent = String.format("upi://pay?pa=%s&pn=%s&am=%d&tn=Fixmate+Booking+%s&cu=INR",
+            vpa, name.replace(" ", "+"), amount, shortId);
+
+        return Map.of(
+            "vpa", vpa,
+            "payeeName", name,
+            "amount", amount,
+            "bookingId", id,
+            "intentUrl", intent
+        );
+    }
+
+    @GetMapping("/bookings/{id}/receipt")
+    public Map<String, Object> getReceipt(@AuthenticationPrincipal OidcUser auth, @PathVariable UUID id) {
+        var u = members.current(auth);
+        var rows = db.queryForList("""
+            SELECT b.id, b.customer, b.technician, b.service, b.wheels, b.tyre, b.address, b.issue,
+                   b.state, b.quote, b.quote_note, b.price, b.tube_price, b.inspection_fee,
+                   b.inspection_fee_waived, b.paid, b.payment_method, b.payment_ref, b.paid_at,
+                   b.created_at, c.name AS customer_name, t.name AS technician_name
+            FROM booking b
+            JOIN member c ON c.id = b.customer
+            LEFT JOIN member t ON t.id = b.technician
+            WHERE b.id = ?
+            """, id);
+        require(!rows.isEmpty(), HttpStatus.NOT_FOUND);
+        var b = rows.get(0);
+        boolean owner = Objects.equals(b.get("customer"), u.id());
+        boolean tech = Objects.equals(b.get("technician"), u.id());
+        boolean admin = "ADMIN".equals(u.role());
+        require(owner || tech || admin, HttpStatus.FORBIDDEN);
+        require(Boolean.TRUE.equals(b.get("paid")), HttpStatus.CONFLICT);
+
+        List<Map<String, Object>> items = new ArrayList<>();
+        int total = 0;
+        var quoteItems = db.queryForList("""
+            SELECT i.item_type, i.description, i.quantity, i.unit_price, i.total_price
+            FROM booking_quote q
+            JOIN booking_quote_item i ON i.quote_id = q.id
+            WHERE q.booking = ? AND q.status = 'APPROVED'
+            ORDER BY i.id ASC
+            """, id);
+
+        if (!quoteItems.isEmpty()) {
+            items.addAll(quoteItems);
+            total = (Integer) b.get("quote");
+        } else if (b.get("quote") != null) {
+            items.add(Map.of(
+                "description", b.get("quote_note") != null ? b.get("quote_note") : "Approved Service Work",
+                "quantity", 1,
+                "totalPrice", b.get("quote")
+            ));
+            total = (Integer) b.get("quote");
+        } else if ("Puncture assistance".equals(b.get("service"))) {
+            int p = "Tube-type".equals(b.get("tyre")) ? (Integer) b.get("tube_price") : (Integer) b.get("price");
+            items.add(Map.of(
+                "description", "Puncture Assistance (" + b.get("wheels") + "W, " + b.get("tyre") + ")",
+                "quantity", 1,
+                "totalPrice", p
+            ));
+            total = p;
+        } else if (b.get("inspection_fee") != null) {
+            items.add(Map.of(
+                "description", "On-site Diagnostic Inspection Fee",
+                "quantity", 1,
+                "totalPrice", b.get("inspection_fee")
+            ));
+            total = (Integer) b.get("inspection_fee");
+        }
+
+        String shortId = id.toString().substring(0, 8).toUpperCase();
+        String receiptNo = "FXM-RCP-2026-" + shortId;
+
+        Map<String, Object> receipt = new HashMap<>();
+        receipt.put("receiptNumber", receiptNo);
+        receipt.put("bookingId", id);
+        receipt.put("date", b.get("paid_at") != null ? b.get("paid_at") : b.get("created_at"));
+        receipt.put("customerName", b.get("customer_name"));
+        receipt.put("technicianName", b.get("technician_name"));
+        receipt.put("service", b.get("service"));
+        receipt.put("address", b.get("address"));
+        receipt.put("items", items);
+        receipt.put("totalAmount", total);
+        receipt.put("paymentMethod", b.get("payment_method") != null ? b.get("payment_method") : "CASH");
+        receipt.put("paymentRef", b.get("payment_ref"));
+        receipt.put("companyName", "Fixmate Technologies Private Limited");
+        receipt.put("companyAddress", "Hitech City, Hyderabad, Telangana 500081");
+        return receipt;
+    }
+
+    @GetMapping("/admin/reconciliation")
+    public Map<String, Object> getReconciliation(@AuthenticationPrincipal OidcUser auth) {
+        var u = members.current(auth); role(u, "ADMIN");
+        int totalCollected = db.queryForObject(
+            "SELECT COALESCE(SUM(amount), 0) FROM booking_payment", Integer.class);
+        int cashCollected = db.queryForObject(
+            "SELECT COALESCE(SUM(amount), 0) FROM booking_payment WHERE method='CASH'", Integer.class);
+        int upiCollected = db.queryForObject(
+            "SELECT COALESCE(SUM(amount), 0) FROM booking_payment WHERE method='COMPANY_UPI'", Integer.class);
+        int cashUnverified = db.queryForObject(
+            "SELECT COALESCE(SUM(amount), 0) FROM booking_payment WHERE method='CASH' AND status='COLLECTED'", Integer.class);
+
+        var payments = db.queryForList("""
+            SELECT p.id, p.booking, p.amount, p.method, p.payment_type, p.status,
+                   p.transaction_ref, p.notes, p.recorded_at, p.verified_at,
+                   m.name AS collected_by_name, v.name AS verified_by_name,
+                   b.service, c.name AS customer_name
+            FROM booking_payment p
+            JOIN booking b ON b.id = p.booking
+            JOIN member c ON c.id = b.customer
+            JOIN member m ON m.id = p.collected_by
+            LEFT JOIN member v ON v.id = p.verified_by
+            ORDER BY p.recorded_at DESC LIMIT 100
+            """);
+
+        return Map.of(
+            "summary", Map.of(
+                "totalCollected", totalCollected,
+                "cashCollected", cashCollected,
+                "upiCollected", upiCollected,
+                "cashUnverified", cashUnverified
+            ),
+            "payments", payments
+        );
+    }
+
+    @PostMapping("/admin/payments/{id}/verify") @Transactional
+    public void verifyPayment(@AuthenticationPrincipal OidcUser auth, @PathVariable long id, @RequestBody(required=false) PaymentVerification ver) {
+        var admin = members.current(auth); role(admin, "ADMIN"); dispatch.lock();
+        var rows = db.queryForList("SELECT id, booking, status FROM booking_payment WHERE id=? FOR UPDATE", id);
+        require(!rows.isEmpty(), HttpStatus.NOT_FOUND);
+        var p = rows.get(0);
+        require(!"VERIFIED".equals(p.get("status")), HttpStatus.CONFLICT);
+        db.update("""
+            UPDATE booking_payment SET status='VERIFIED', verified_by=?, verified_at=now()
+            WHERE id=?
+            """, admin.id(), id);
+        UUID bookingId = (UUID) p.get("booking");
+        dispatch.event(bookingId, "PAYMENT_VERIFIED", admin.id());
     }
 }
