@@ -14,6 +14,9 @@ $required = [ordered]@{
     'in.fixmate.api.operations.BookingFlowTest' = @(
         'protectedDispatchAndQuote'
         'scheduledVisitReservesOneSlot'
+        'urgentOfferExpiresInTwoMinutes'
+        'expiredOfferCannotBeAcceptedAndAdvancesToNextCandidate'
+        'declinedOfferAdvancesToNextCandidateOrUnavailable'
         foreach ($viewer in 'CUSTOMER', 'OTHER_CUSTOMER', 'ASSIGNED_TECHNICIAN', 'REMOVED_TECHNICIAN', 'OTHER_TECHNICIAN', 'ADMIN') {
             "bookingPhotoAccessUsesCurrentRoleAndAssignment(PhotoViewer) viewer=$viewer"
         }

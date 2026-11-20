@@ -1,6 +1,9 @@
 package in.fixmate.api.operations;
 
+import java.time.Duration;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.*;
@@ -9,8 +12,21 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service @Profile("production") @EnableScheduling
 class Dispatch {
+    static final Duration URGENT_OFFER_TIMEOUT = Duration.ofSeconds(120);
+
     final JdbcTemplate db;
-    Dispatch(JdbcTemplate db) { this.db=db; }
+    final Duration urgentOfferTimeout;
+
+    @Autowired
+    Dispatch(JdbcTemplate db, @Value("${fixmate.dispatch.urgent-offer-timeout:120s}") Duration urgentOfferTimeout) {
+        this.db = db;
+        this.urgentOfferTimeout = urgentOfferTimeout != null ? urgentOfferTimeout : URGENT_OFFER_TIMEOUT;
+    }
+
+    Dispatch(JdbcTemplate db) {
+        this(db, URGENT_OFFER_TIMEOUT);
+    }
+
     void lock() { db.execute("SELECT pg_advisory_xact_lock(736220)"); }
     void event(UUID id,String state,Long actor) {
         db.update("INSERT INTO booking_event(booking,state,actor) VALUES(?,?,?)",id,state,actor);
@@ -31,7 +47,7 @@ class Dispatch {
             event(id,"UNAVAILABLE",null);
         } else {
             long tech=candidates.get(0);
-            db.update("UPDATE booking SET state='OFFERED',technician=?,attempted=array_append(attempted,?::bigint),expires=clock_timestamp()+interval '60 seconds' WHERE id=?",tech,tech,id);
+            db.update("UPDATE booking SET state='OFFERED',technician=?,attempted=array_append(attempted,?::bigint),expires=clock_timestamp()+make_interval(secs => ?) WHERE id=?",tech,tech,(int)urgentOfferTimeout.toSeconds(),id);
             event(id,"OFFERED",null);
         }
     }
