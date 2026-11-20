@@ -1,32 +1,131 @@
-# Check individual Surefire cases. Only names and outcomes go into the CI artifact.
+# Verify this Maven invocation. Print case names and counts only, never XML properties or test logs.
+[CmdletBinding()]
 param(
-    [string]$Report = (Join-Path $PSScriptRoot '../backend/target/surefire-reports/TEST-in.fixmate.api.operations.BookingFlowTest.xml')
+    [string]$ReportDirectory = (Join-Path $PSScriptRoot '../backend/target/surefire-reports'),
+    [string]$RunId = $env:FIXMATE_TEST_RUN_ID
 )
 $ErrorActionPreference = 'Stop'
-if (-not (Test-Path -LiteralPath $Report)) {
-    Write-Output 'BookingFlowTest report missing. No execution count is available.'
-    throw 'Check the Maven compile and test logs.'
+if ([string]::IsNullOrWhiteSpace($RunId)) {
+    throw 'Pass the same -RunId used for -Dsurefire.reportNameSuffix, or set FIXMATE_TEST_RUN_ID.'
 }
-$suite = ([xml](Get-Content -LiteralPath $Report -Raw)).testsuite
-$cases = @($suite.SelectNodes('testcase'))
-foreach ($case in $cases) {
-    $outcome = $case.SelectSingleNode('failure|error|skipped')
-    $label = if ($outcome) { $outcome.LocalName } else { 'passed' }
-    Write-Output "$label  $($case.GetAttribute('name'))"
+
+# These cases must continue to exist. Every additional Surefire suite and case is checked as well.
+$required = [ordered]@{
+    'in.fixmate.api.operations.BookingFlowTest' = @(
+        'protectedDispatchAndQuote'
+        'scheduledVisitReservesOneSlot'
+        foreach ($viewer in 'CUSTOMER', 'OTHER_CUSTOMER', 'ASSIGNED_TECHNICIAN', 'REMOVED_TECHNICIAN', 'OTHER_TECHNICIAN', 'ADMIN') {
+            "bookingPhotoAccessUsesCurrentRoleAndAssignment(PhotoViewer) viewer=$viewer"
+        }
+    )
+    'in.fixmate.api.operations.TechnicianCapacityTest' = @(
+        'immediateDispatchSkipsTechnicianCommittedToNearbyScheduledVisit'
+        'manualAssignmentRejectsTechnicianCommittedToNearbyScheduledVisit'
+        'manualAssignmentAllowsTechnicianWhoseScheduledVisitIsOutsideTheWindow'
+        'concurrentBookingsCannotShareOneScheduledSlot'
+        'concurrentImmediateAndScheduledRequestsCannotShareOneTechnician'
+        'nonConflictingAppointmentsAndImmediateWorkArePreserved'
+        'cancellationReleasesTechnicianCapacity'
+    )
+    'in.fixmate.api.operations.FutureSchedulingTest' = @(
+        'activeImmediateJobBlocksSecondImmediateDispatch'
+        'busyTechnicianStillAcceptsAppointmentTenDaysAhead'
+        'appointmentCloseToExistingScheduledVisitIsRejected'
+        'slotNearBusyTechnicianIsNotAdvertised'
+    )
+    'in.fixmate.api.operations.FutureManualAssignmentTest' = @(
+        'futureAssignmentCreatesScheduledCommitment'
+        'customerCannotReserveSlotOverlappingFutureAssignment'
+        'futureAssignmentRejectedWhenScheduledVisitIsAlreadyNearby'
+        'distantAppointmentDoesNotBlockImmediateAssignmentToday'
+        'distantAppointmentDoesNotBlockImmediatePunctureDispatch'
+        'immediateAssignmentsStillCannotOverlap'
+        'earlyArrivalIsRejected'
+        'cancellationAndReschedulingReleaseReservations'
+        'futureAssignmentClaimsTechniciansOpenSlotAtThatTime'
+        'concurrentFutureAssignmentsCannotShareTechnicianCapacity'
+    )
 }
-Write-Output "Tests=$($suite.tests) Failures=$($suite.failures) Errors=$($suite.errors) Skipped=$($suite.skipped)"
-$expected = @{
-    bookingPhotoAccessUsesCurrentRoleAndAssignment = 6
-    protectedDispatchAndQuote = 1
-    scheduledVisitReservesOneSlot = 1
+
+$seenSuites = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+$problems = [Collections.Generic.List[string]]::new()
+$totals = @{ tests = 0; failures = 0; errors = 0; skipped = 0 }
+$suiteSuffix = "($RunId)"
+Write-Output "Verifying Surefire run $RunId"
+$reports = if (Test-Path -LiteralPath $ReportDirectory -PathType Container) {
+    Get-ChildItem -LiteralPath $ReportDirectory -File -Filter 'TEST-*.xml' | Sort-Object Name
 }
-foreach ($method in $expected.Keys) {
-    $invocations = @($cases | Where-Object { $_.GetAttribute('classname') -eq 'in.fixmate.api.operations.BookingFlowTest' -and ($_.GetAttribute('name') -split '[\(\[]',2)[0] -eq $method })
-    if ($invocations.Count -ne $expected[$method]) {
-        throw "Expected $($expected[$method]) invocation(s) of $method, found $($invocations.Count)."
+foreach ($report in $reports) {
+    $xml = [xml]::new()
+    $xml.XmlResolver = $null
+    try { $xml.Load($report.FullName) } catch {
+        $problems.Add("Invalid XML in $($report.Name).")
+        continue
     }
+    $suite = $xml.DocumentElement
+    $reportedName = $suite.GetAttribute('name')
+    if ($suite.LocalName -cne 'testsuite' -or [string]::IsNullOrWhiteSpace($reportedName)) {
+        $problems.Add("Missing named testsuite in $($report.Name).")
+        continue
+    }
+    # Surefire writes this suffix into both identities, including for fully skipped suites.
+    if (-not $report.Name.EndsWith("-$RunId.xml", [StringComparison]::Ordinal) -or
+        -not $reportedName.EndsWith($suiteSuffix, [StringComparison]::Ordinal)) {
+        $problems.Add("Stale or unmarked report $($report.Name).")
+        continue
+    }
+    $suiteName = $reportedName.Substring(0, $reportedName.Length - $suiteSuffix.Length)
+    if (-not $seenSuites.Add($suiteName)) {
+        $problems.Add("Duplicate report for $suiteName.")
+        continue
+    }
+
+    $cases = $suite.SelectNodes('testcase')
+    $counts = @{ tests = $cases.Count; failures = 0; errors = 0; skipped = 0 }
+    $names = [Collections.Generic.List[string]]::new()
+    Write-Output $suiteName
+    foreach ($case in $cases) {
+        $name = $case.GetAttribute('name')
+        $class = $case.GetAttribute('classname')
+        if ([string]::IsNullOrWhiteSpace($name) -or [string]::IsNullOrWhiteSpace($class)) {
+            $problems.Add("Unnamed testcase or missing classname in $suiteName.")
+        }
+        if ($class -ceq $suiteName) {
+            # Match the actual enum value even if JUnit changes the invocation order.
+            $names.Add(($name -creplace '\[\d+\](?= viewer=)', ''))
+        }
+        $outcome = $case.SelectSingleNode('failure|error|skipped')
+        $label = if ($outcome) { $outcome.LocalName } else { 'passed' }
+        switch ($label) {
+            'failure' { $counts.failures++ }
+            'error'   { $counts.errors++ }
+            'skipped' { $counts.skipped++ }
+        }
+        Write-Output "  $label  $name"
+    }
+
+    foreach ($expected in $required[$suiteName]) {
+        if (@($names -ceq $expected).Count -ne 1) {
+            $problems.Add("Expected exactly one $suiteName / $expected.")
+        }
+    }
+    foreach ($key in $counts.Keys) {
+        if ($suite.GetAttribute($key) -cne [string]$counts[$key]) {
+            $problems.Add("Inconsistent $key count in $suiteName.")
+        }
+        $totals[$key] += $counts[$key]
+    }
+    Write-Output "  Tests=$($counts.tests) Failures=$($counts.failures) Errors=$($counts.errors) Skipped=$($counts.skipped)"
 }
-if ($cases.Count -ne [int]$suite.tests -or $suite.SelectNodes('testcase/failure|testcase/error|testcase/skipped').Count -gt 0 -or
-    ([int]$suite.failures + [int]$suite.errors + [int]$suite.skipped) -ne 0) {
-    throw 'Integration suite contains a failure, error, skip or inconsistent count.'
+foreach ($suiteName in $required.Keys) {
+    if (-not $seenSuites.Contains($suiteName)) { $problems.Add("Missing current report for $suiteName.") }
 }
+
+$unsuccessful = $totals.failures + $totals.errors + $totals.skipped
+$summary = "Suites=$($seenSuites.Count) Tests=$($totals.tests) Passed=$($totals.tests - $unsuccessful) Failures=$($totals.failures) Errors=$($totals.errors) Skipped=$($totals.skipped)"
+if ($problems.Count -gt 0 -or $unsuccessful -gt 0) {
+    foreach ($problem in $problems) { Write-Output "  $problem" }
+    Write-Output "FAIL  $summary"
+    throw 'Backend regression verification failed.'
+}
+Write-Output "PASS  $summary"
