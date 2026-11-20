@@ -62,12 +62,22 @@ class TechnicianCapacityTest {
         assertEquals(200,action("owner","/technicians/"+id,Map.of()));
         return id;
     }
+    private void approveSkill(String subject, String service, int wheels, boolean tube) {
+        long id=db.queryForObject("SELECT id FROM member WHERE subject=?",Long.class,subject);
+        db.update("""
+            INSERT INTO technician_skill(technician,service,wheels,tube,status,approved_at)
+            VALUES(?,?,?,?,'APPROVED',now())
+            ON CONFLICT(technician,service) DO UPDATE SET wheels=excluded.wheels,tube=excluded.tube,status='APPROVED'
+            """, id, service, wheels, tube);
+    }
     private void online(String subject,String service,int wheels) throws Exception {
+        approveSkill(subject, service, wheels, true);
         mvc.perform(put(API+"/availability").with(user(subject)).with(csrf()).contentType("application/json")
             .content(json.writeValueAsBytes(Map.of("service",service,"wheels",wheels,"tube",true,
                 "lat",17.4,"lon",78.4)))).andExpect(status().isOk());
     }
     private UUID publishSlot(String subject,String service,OffsetDateTime starts){
+        approveSkill(subject, service, 4, true);
         assertEquals(200,actionOrFail(subject,"/slots",Map.of("service",service,"starts",starts.toString(),
             "wheels",4,"lat",17.4,"lon",78.4)));
         return db.queryForObject("""
@@ -92,6 +102,7 @@ class TechnicianCapacityTest {
         UUID slot=publishSlot(subjectOf(technicianId),service,starts);
         UUID booking=UUID.randomUUID();
         assertEquals(200,action(customer,"/bookings",booking(booking,service,2,"Unknown",slot)));
+        assertEquals(200,action(subjectOf(technicianId),"/bookings/"+booking,Map.of("action","accept")));
         assertEquals("SCHEDULED",state(booking));
         return new Reservation(booking,slot);
     }
@@ -106,6 +117,7 @@ class TechnicianCapacityTest {
     // for unrelated regression tests that share this database.
     @AfterEach void releaseTestTechnicians(){
         db.update("DELETE FROM availability WHERE technician IN (SELECT id FROM member WHERE subject LIKE 'cap-tech-%')");
+        db.update("DELETE FROM technician_skill WHERE technician IN (SELECT id FROM member WHERE subject LIKE 'cap-tech-%')");
     }
 
     @Test void immediateDispatchSkipsTechnicianCommittedToNearbyScheduledVisit() throws Exception {
@@ -144,6 +156,8 @@ class TechnicianCapacityTest {
         UUID scheduled=UUID.randomUUID();
         assertEquals(200,action(unique("cap-scheduled-customer"),"/bookings",
             booking(scheduled,"AC repair",2,"Unknown",slot)));
+        assertEquals("OFFERED",state(scheduled));
+        assertEquals(200,action(tech,"/bookings/"+scheduled,Map.of("action","accept")));
         assertEquals("SCHEDULED",state(scheduled));
         UUID request=UUID.randomUUID();
         assertEquals(200,action(unique("cap-request-customer"),"/bookings",
@@ -170,6 +184,9 @@ class TechnicianCapacityTest {
             Collections.sort(results);
             assertEquals(List.of(200,409),results);
         }
+        UUID winningBooking = db.queryForObject("SELECT id FROM booking WHERE technician=? AND state='OFFERED'", UUID.class, techId);
+        assertNotNull(winningBooking);
+        assertEquals(200, action(tech, "/bookings/" + winningBooking, Map.of("action", "accept")));
         assertEquals(1,db.queryForObject("SELECT count(*) FROM booking WHERE state='SCHEDULED' AND technician=?",
             Integer.class,techId));
     }
@@ -213,8 +230,10 @@ class TechnicianCapacityTest {
         UUID first=UUID.randomUUID(), second=UUID.randomUUID();
         assertEquals(200,action(unique("cap-customer-a"),"/bookings",
             booking(first,"AC repair",2,"Unknown",firstSlot)));
+        assertEquals(200,action(tech,"/bookings/"+first,Map.of("action","accept")));
         assertEquals(200,action(unique("cap-customer-b"),"/bookings",
             booking(second,"AC repair",2,"Unknown",secondSlot)));
+        assertEquals(200,action(tech,"/bookings/"+second,Map.of("action","accept")));
         assertEquals("SCHEDULED",state(first));
         assertEquals("SCHEDULED",state(second));
         UUID immediate=UUID.randomUUID();

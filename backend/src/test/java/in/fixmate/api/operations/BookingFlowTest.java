@@ -108,6 +108,7 @@ class BookingFlowTest {
         mvc.perform(get(API+"/dashboard").with(user(technician))).andExpect(status().isOk());
         long techId=db.queryForObject("SELECT id FROM member WHERE subject=?",Long.class,technician);
         assertEquals(200,action("owner","/technicians/"+techId,Map.of()));
+        db.update("INSERT INTO technician_skill(technician,service,wheels,tube,status,approved_at) VALUES(?, 'AC repair', 4, false, 'APPROVED', now())", techId);
         String starts=java.time.OffsetDateTime.now().plusDays(2).withNano(0).toString();
         var slot=Map.of("service","AC repair","starts",starts,"wheels",4,"lat",17.4,"lon",78.4);
         assertEquals(200,action(technician,"/slots",slot));
@@ -131,6 +132,7 @@ class BookingFlowTest {
         mvc.perform(get(API+"/dashboard").with(user(tech))).andExpect(status().isOk());
         long techId=db.queryForObject("SELECT id FROM member WHERE subject=?",Long.class,tech);
         assertEquals(200,action("owner","/technicians/"+techId,Map.of()));
+        db.update("INSERT INTO technician_skill(technician,service,wheels,tube,status,approved_at) VALUES(?, 'Puncture assistance', 4, true, 'APPROVED', now())", techId);
         mvc.perform(put(API+"/availability").with(user(tech)).with(csrf()).contentType("application/json")
             .content("{\"service\":\"Puncture assistance\",\"wheels\":4,\"tube\":true,\"lat\":17.4,\"lon\":78.4}"))
             .andExpect(status().isOk());
@@ -167,6 +169,7 @@ class BookingFlowTest {
         mvc.perform(get(API+"/dashboard").with(user(subject))).andExpect(status().isOk());
         long techId=db.queryForObject("SELECT id FROM member WHERE subject=?",Long.class,subject);
         assertEquals(200,action("owner","/technicians/"+techId,Map.of()));
+        db.update("INSERT INTO technician_skill(technician,service,wheels,tube,status,approved_at) VALUES(?, 'Puncture assistance', 4, true, 'APPROVED', now())", techId);
         mvc.perform(put(API+"/availability").with(user(subject)).with(csrf()).contentType("application/json")
             .content(json.writeValueAsBytes(Map.of("service","Puncture assistance","wheels",4,"tube",true,"lat",lat,"lon",lon))))
             .andExpect(status().isOk());

@@ -17,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 class Slots {
     static final String ELIGIBLE_OPENING = """
         booking IS NULL AND service=? AND wheels>=? AND starts>now()
+        AND EXISTS(SELECT 1 FROM technician_skill ts WHERE ts.technician=visit_slot.technician AND ts.service=visit_slot.service AND ts.status='APPROVED' AND ts.wheels>=visit_slot.wheels)
         AND 111*sqrt(power(lat-?,2)+power((lon-?)*cos(radians(lat)),2))<=15
         AND NOT fixmate_technician_busy(technician,starts,NULL::uuid)
         """;
@@ -29,6 +30,10 @@ class Slots {
         var u=members.current(auth);
         if(!u.role().equals("TECHNICIAN"))throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         if(!WorkApi.SERVICES.contains(s.service)||s.service.equals("Puncture assistance"))throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        boolean qualified = Boolean.TRUE.equals(db.queryForObject("""
+            SELECT EXISTS(SELECT 1 FROM technician_skill WHERE technician=? AND service=? AND status='APPROVED')
+            """, Boolean.class, u.id(), s.service));
+        if(!qualified) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         dispatch.lock();
         int added=db.update("""
             INSERT INTO visit_slot(id,technician,service,starts,wheels,lat,lon)
@@ -49,7 +54,8 @@ class Slots {
             + " RETURNING technician,starts",booking,slot,service,wheels,lat,lon);
         if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.CONFLICT);
         var row=rows.get(0);
-        db.update("UPDATE booking SET state='SCHEDULED',technician=?,preferred=? WHERE id=?",row.get("technician"),row.get("starts"),booking);
-        dispatch.event(booking,"SCHEDULED",null);
+        db.update("UPDATE booking SET state='OFFERED',technician=?,attempted=array_append(attempted,?::bigint),preferred=?,expires=clock_timestamp()+make_interval(secs => ?) WHERE id=?",
+            row.get("technician"),row.get("technician"),row.get("starts"),(int)dispatch.getScheduledOfferTimeout().toSeconds(),booking);
+        dispatch.event(booking,"OFFERED",null);
     }
 }
