@@ -160,4 +160,36 @@ class Dispatch {
             offer(id);
         }
     }
+
+    @Scheduled(fixedDelay=30000) @Transactional
+    public void detectDelays() {
+        lock();
+        var delayedIds = db.queryForList("""
+            SELECT id FROM booking
+            WHERE delay_alerted = false
+              AND (
+                -- Scheduled appointment past appointment time without departure
+                (state = 'SCHEDULED' AND preferred IS NOT NULL
+                 AND preferred < clock_timestamp() - make_interval(mins => (
+                     SELECT COALESCE((SELECT config_value::int FROM fixmate_operation_config WHERE config_key='delay_departure_minutes'), 30)
+                 )))
+                -- Immediate assignment without departure for > threshold
+                OR (state = 'ASSIGNED' AND preferred IS NULL
+                    AND created_at < clock_timestamp() - make_interval(mins => (
+                     SELECT COALESCE((SELECT config_value::int FROM fixmate_operation_config WHERE config_key='delay_departure_minutes'), 30)
+                 )))
+                -- Enroute journey taking longer than arrival threshold
+                OR (state = 'ENROUTE' AND departed_at IS NOT NULL
+                    AND departed_at < clock_timestamp() - make_interval(mins => (
+                     SELECT COALESCE((SELECT config_value::int FROM fixmate_operation_config WHERE config_key='delay_arrival_minutes'), 45)
+                 )))
+              )
+            ORDER BY created_at LIMIT 100
+            """, UUID.class);
+
+        for (UUID id : delayedIds) {
+            db.update("UPDATE booking SET delay_alerted = true WHERE id = ?", id);
+            event(id, "DELAY_DETECTED", null);
+        }
+    }
 }

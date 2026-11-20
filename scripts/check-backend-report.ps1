@@ -57,8 +57,37 @@ $required = [ordered]@{
         'dashboardIncludesEscalationsCountForAdmin'
     )
     'in.fixmate.api.operations.MigrationUpgradeTest' = @(
-        'cleanV1ThroughV7MigrationAppliesCleanly'
-        'upgradeFromV1ToV5BaselineToV7SucceedsWithoutRepairAndPreservesBookings'
+        'cleanV1ThroughV8MigrationAppliesCleanly'
+        'upgradeFromV1ToV5BaselineToV8SucceedsWithoutRepairAndPreservesBookings'
+    )
+    'in.fixmate.api.operations.TechnicianJourneyTest' = @(
+        'onlyAssignedTechnicianCanMarkEnroute'
+        'enrouteCannotOccurBeforeAcceptance'
+        'validEnrouteToArrivedTransitionSucceeds'
+        'scheduledAppointmentRejectsPrematureEnroute'
+        'invalidStateTransitionsFail'
+        'quoteApproveCompletePaymentFlowSucceeds'
+        'technicianDemotionRejectedWhileEnroute'
+    )
+    'in.fixmate.api.operations.LiveTrackingTest' = @(
+        'customerCannotTrackBeforeEnroute'
+        'assignedCustomerCanTrackWhileEnroute'
+        'otherCustomerCannotTrackBooking'
+        'unassignedTechnicianCannotPostJourneyLocation'
+        'journeyLocationRejectedWhenNotEnroute'
+        'staleLocationProducesAppropriateStatus'
+        'arrivalAndCancellationTerminateTracking'
+    )
+    'in.fixmate.api.operations.CustomerRecoveryTest' = @(
+        'customerCanRequestReplacementWhenTechnicianIsDelayedOrUnavailable'
+        'oldTechnicianCannotActAfterReplacement'
+        'cancelWithReasonRecordsCancelReason'
+        'customerCanAcknowledgeDelayWithWaitAction'
+    )
+    'in.fixmate.api.operations.DelayDetectionTest' = @(
+        'scheduledJobPastStartTimeWithoutDepartureIsFlagged'
+        'enrouteJobExceedingArrivalThresholdIsFlagged'
+        'adminCanViewDelaysAndResolveDelay'
     )
     'in.fixmate.api.operations.TechnicianCapacityTest' = @(
         'immediateDispatchSkipsTechnicianCommittedToNearbyScheduledVisit'

@@ -36,8 +36,8 @@ class MigrationUpgradeTest {
         }
     }
 
-    @Test void cleanV1ThroughV7MigrationAppliesCleanly() {
-        String schema = "flyway_clean_v7_test";
+    @Test void cleanV1ThroughV8MigrationAppliesCleanly() {
+        String schema = "flyway_clean_v8_test";
         db.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
         db.execute("CREATE SCHEMA " + schema);
         try {
@@ -46,12 +46,12 @@ class MigrationUpgradeTest {
                 .dataSource(dataSource)
                 .schemas(schema)
                 .locations("classpath:db/migration")
-                .target("7")
+                .target("8")
                 .load();
 
             var result = flyway.migrate();
-            assertTrue(result.success, "Clean V1-V7 migration must succeed");
-            assertEquals(7, result.migrationsExecuted, "Expected exactly 7 migrations executed from clean baseline");
+            assertTrue(result.success, "Clean V1-V8 migration must succeed");
+            assertEquals(8, result.migrationsExecuted, "Expected exactly 8 migrations executed from clean baseline");
 
             // Verify operational config and schema integrity
             Integer buffer = db.queryForObject(
@@ -67,14 +67,32 @@ class MigrationUpgradeTest {
                 )
                 """, Boolean.class, schema);
             assertTrue(hasProvisional, "visit_slot must have provisional column");
+
+            // Verify technician_location table from V8
+            Boolean hasTechLocation = db.queryForObject("""
+                SELECT EXISTS(
+                    SELECT 1 FROM information_schema.tables
+                    WHERE table_schema=? AND table_name='technician_location'
+                )
+                """, Boolean.class, schema);
+            assertTrue(hasTechLocation, "technician_location table must exist in V8");
+
+            // Verify departed_at and delay_alerted columns on booking
+            Boolean hasDepartedAt = db.queryForObject("""
+                SELECT EXISTS(
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_schema=? AND table_name='booking' AND column_name='departed_at'
+                )
+                """, Boolean.class, schema);
+            assertTrue(hasDepartedAt, "booking must have departed_at column in V8");
         } finally {
             db.execute("SET search_path TO public");
             db.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
         }
     }
 
-    @Test void upgradeFromV1ToV5BaselineToV7SucceedsWithoutRepairAndPreservesBookings() {
-        String schema = "flyway_upgrade_v5_v7_test";
+    @Test void upgradeFromV1ToV5BaselineToV8SucceedsWithoutRepairAndPreservesBookings() {
+        String schema = "flyway_upgrade_v5_v8_test";
         db.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
         db.execute("CREATE SCHEMA " + schema);
         try {
@@ -120,16 +138,16 @@ class MigrationUpgradeTest {
                 "VALUES(?,?,'Puncture assistance',2,'Tubeless',17.4,78.4,'Roadside','Flat','ASSIGNED',?)",
                 assignedBooking, custId, techId);
 
-            // Step 3: Upgrade from V5 to V7
+            // Step 3: Upgrade from V5 to V8
             Flyway upgradeFlyway = Flyway.configure()
                 .dataSource(dataSource)
                 .schemas(schema)
                 .locations("classpath:db/migration")
-                .target("7")
+                .target("8")
                 .load();
             var upgradeResult = upgradeFlyway.migrate();
-            assertTrue(upgradeResult.success, "Upgrade from V5 to V7 must succeed without error or repair");
-            assertEquals(2, upgradeResult.migrationsExecuted, "Expected V6 and V7 to be applied");
+            assertTrue(upgradeResult.success, "Upgrade from V5 to V8 must succeed without error or repair");
+            assertEquals(3, upgradeResult.migrationsExecuted, "Expected V6, V7, and V8 to be applied");
 
             // Step 4: Verification of security and data preservation
             // A. Historical availability migrated as PENDING (not silently auto-approved)

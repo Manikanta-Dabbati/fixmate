@@ -23,17 +23,25 @@ public class WorkApi {
         Boolean dispatch, String mode) {}
     record Shift(@NotBlank String service,@Min(2) @Max(4) int wheels,boolean tube,
         @NotNull @DecimalMin("-90") @DecimalMax("90") Double lat,@NotNull @DecimalMin("-180") @DecimalMax("180") Double lon) {}
-    record Action(@NotBlank String action,Long technician,@Min(1) @Max(1000000) Integer amount,@Size(max=500) String note) {}
+    record Action(@NotBlank String action,Long technician,@Min(1) @Max(1000000) Integer amount,@Size(max=500) String note,@Size(max=500) String reason) {}
     record SkillRequest(@NotBlank String service,@Min(2) @Max(4) int wheels,boolean tube) {}
     record SkillReview(@NotBlank String action,@Size(max=500) String note) {}
     record LocationUpdate(@NotNull @DecimalMin("-90") @DecimalMax("90") Double lat,@NotNull @DecimalMin("-180") @DecimalMax("180") Double lon) {}
+    record JourneyLocationUpdate(@NotNull @DecimalMin("-90") @DecimalMax("90") Double lat,@NotNull @DecimalMin("-180") @DecimalMax("180") Double lon,Double accuracy) {}
     private final Slots slots; private final Members members;
     private final Dispatch dispatch;
     private final JdbcTemplate db;
     WorkApi(Members members, Dispatch dispatch,JdbcTemplate db,Slots slots){this.slots=slots;this.members=members;this.dispatch=dispatch;this.db=db;}
     private static void require(boolean ok,HttpStatus status){if(!ok) throw new ResponseStatusException(status);}
+    static OffsetDateTime toOffsetDateTime(Object obj) {
+        if (obj == null) return null;
+        if (obj instanceof OffsetDateTime odt) return odt;
+        if (obj instanceof java.sql.Timestamp ts) return ts.toInstant().atOffset(java.time.ZoneOffset.UTC);
+        if (obj instanceof java.time.Instant ins) return ins.atOffset(java.time.ZoneOffset.UTC);
+        return OffsetDateTime.parse(obj.toString());
+    }
     private static void role(Members.User user,String role){require(user.role().equals(role),HttpStatus.FORBIDDEN);}
-    private static final String COLUMNS="b.id,b.service,b.wheels,b.tyre,b.address,b.lat,b.lon,b.issue,b.preferred,b.state,b.technician,b.price,b.tube_price,b.quote,b.quote_note,b.rating,b.paid,EXISTS(SELECT 1 FROM booking_photo p WHERE p.booking=b.id) AS has_photo,b.created_at,t.name AS technician_name";
+    private static final String COLUMNS="b.id,b.service,b.wheels,b.tyre,b.address,b.lat,b.lon,b.issue,b.preferred,b.state,b.technician,b.price,b.tube_price,b.quote,b.quote_note,b.rating,b.paid,b.departed_at,b.arrived_at,b.delay_alerted,b.cancel_reason,EXISTS(SELECT 1 FROM booking_photo p WHERE p.booking=b.id) AS has_photo,b.created_at,t.name AS technician_name";
 
     @GetMapping("/dashboard")
     public Map<String,Object> dashboard(@AuthenticationPrincipal OidcUser auth,CsrfToken csrf){
@@ -48,6 +56,9 @@ public class WorkApi {
         int escalationsCount = u.role().equals("ADMIN")
             ? db.queryForObject("SELECT count(*) FROM booking WHERE state='UNAVAILABLE' OR array_length(attempted, 1) >= 2", Integer.class)
             : 0;
+        int delaysCount = u.role().equals("ADMIN")
+            ? db.queryForObject("SELECT count(*) FROM booking WHERE delay_alerted = true", Integer.class)
+            : 0;
         var pendingSkills = u.role().equals("ADMIN")
             ? db.queryForList("""
                 SELECT s.id, s.service, s.wheels, s.tube, s.status, m.name AS technician_name, m.id AS technician_id
@@ -60,6 +71,7 @@ public class WorkApi {
         return Map.of("user",u,"jobs",jobs,"members",staff,"csrf",csrf.getToken(),"services",SERVICES,"skills",skills,
             "online",!db.queryForList("SELECT 1 FROM availability WHERE technician=? AND updated_at>now()-interval '30 minutes'",u.id()).isEmpty(),
             "escalationsCount", escalationsCount,
+            "delaysCount", delaysCount,
             "pendingSkills", pendingSkills);
     }
 
@@ -167,7 +179,7 @@ public class WorkApi {
         int removed=db.update("""
             UPDATE member SET role='CUSTOMER' WHERE id=? AND role='TECHNICIAN'
             AND NOT EXISTS(SELECT 1 FROM booking WHERE technician=? AND
-              state IN ('SCHEDULED','OFFERED','ASSIGNED','ARRIVED','QUOTED','WORKING'))
+              state IN ('SCHEDULED','OFFERED','ASSIGNED','ENROUTE','ARRIVED','QUOTED','WORKING'))
             """,id,id);
         require(removed==1,HttpStatus.CONFLICT);
         db.update("DELETE FROM availability WHERE technician=?",id);
@@ -302,45 +314,45 @@ public class WorkApi {
         require(!rows.isEmpty(),HttpStatus.NOT_FOUND);var b=rows.get(0);
         boolean owner=Objects.equals(b.get("customer"),u.id()), tech=Objects.equals(b.get("technician"),u.id())&&u.role().equals("TECHNICIAN");
         String state=(String)b.get("state");String next;
-        switch(a.action){
+        switch(a.action()){
             case "cancel" -> {
-                require(owner&&List.of("REQUESTED","OFFERED","ASSIGNED","ARRIVED","QUOTED","SCHEDULED").contains(state),HttpStatus.CONFLICT);
+                require(owner&&List.of("REQUESTED","OFFERED","ASSIGNED","ENROUTE","ARRIVED","QUOTED","SCHEDULED").contains(state),HttpStatus.CONFLICT);
                 db.update("DELETE FROM visit_slot WHERE booking=? AND provisional=true", id);
                 db.update("UPDATE visit_slot SET booking=NULL WHERE booking=?",id);
+                String reason = a.reason() != null && !a.reason().isBlank() ? a.reason() : a.note();
+                if (reason != null && !reason.isBlank()) {
+                    db.update("UPDATE booking SET cancel_reason=? WHERE id=?", reason.strip(), id);
+                }
                 next="CANCELLED";
             }
-            case "assign" -> {role(u,"ADMIN");require(state.equals("REQUESTED")&&a.technician!=null,HttpStatus.CONFLICT);
+            case "assign" -> {role(u,"ADMIN");require(state.equals("REQUESTED")&&a.technician()!=null,HttpStatus.CONFLICT);
                 var preferred=db.queryForObject("SELECT preferred FROM booking WHERE id=?",OffsetDateTime.class,id);
                 var at=preferred==null?OffsetDateTime.now():preferred;
                 require(Boolean.TRUE.equals(db.queryForObject("""
                     SELECT EXISTS(SELECT 1 FROM availability WHERE technician=? AND service=? AND updated_at>now()-interval '30 minutes')
                     AND EXISTS(SELECT 1 FROM technician_skill WHERE technician=? AND service=? AND status='APPROVED' AND wheels>=?)
                     AND NOT fixmate_technician_busy(?,?,?)
-                    """,Boolean.class,a.technician,b.get("service"),a.technician,b.get("service"),b.get("wheels"),a.technician,at,id)),HttpStatus.CONFLICT);
+                    """,Boolean.class,a.technician(),b.get("service"),a.technician(),b.get("service"),b.get("wheels"),a.technician(),at,id)),HttpStatus.CONFLICT);
                 if(preferred!=null&&preferred.isAfter(OffsetDateTime.now().plusMinutes(15))){
-                    // A commitment more than a quarter of an hour away belongs on the technician's
-                    // calendar, not in the immediate queue. Reserving a slot of its own keeps the
-                    // scheduled conflict rules, cancellation and rescheduling working, and stops
-                    // `one_active_job` holding the technician until the appointment arrives.
                     int reserved=db.update("UPDATE visit_slot SET booking=? WHERE technician=? AND starts=? AND "
                         + Slots.ELIGIBLE_OPENING + """
                         AND (service <> 'Vehicle repair' OR EXISTS (
                             SELECT 1 FROM availability a WHERE a.technician=visit_slot.technician
                             AND a.service=visit_slot.service AND a.updated_at>now()-interval '30 minutes'
                             AND a.wheels>=?))
-                        """,id,a.technician,preferred,b.get("service"),b.get("wheels"),b.get("lat"),b.get("lon"),b.get("wheels"));
+                        """,id,a.technician(),preferred,b.get("service"),b.get("wheels"),b.get("lat"),b.get("lon"),b.get("wheels"));
                     if(reserved==0)reserved=db.update("""
                         INSERT INTO visit_slot(id,technician,service,starts,wheels,lat,lon,booking)
                         SELECT ?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM visit_slot s WHERE s.technician=?
                           AND s.starts>?::timestamptz-interval '1 hour' AND s.starts<?::timestamptz+interval '1 hour')
-                        """,UUID.randomUUID(),a.technician,b.get("service"),preferred,b.get("wheels"),b.get("lat"),b.get("lon"),id,a.technician,preferred,preferred);
+                        """,UUID.randomUUID(),a.technician(),b.get("service"),preferred,b.get("wheels"),b.get("lat"),b.get("lon"),id,a.technician(),preferred,preferred);
                     require(reserved==1,HttpStatus.CONFLICT);
-                    db.update("UPDATE booking SET technician=?,preferred=?,state='SCHEDULED' WHERE id=?",a.technician,preferred,id);
+                    db.update("UPDATE booking SET technician=?,preferred=?,state='SCHEDULED' WHERE id=?",a.technician(),preferred,id);
                     dispatch.event(id,"SCHEDULED",u.id());return;
                 }
-                db.update("UPDATE booking SET technician=? WHERE id=?",a.technician,id);next="ASSIGNED";}
+                db.update("UPDATE booking SET technician=? WHERE id=?",a.technician(),id);next="ASSIGNED";}
             case "accept","decline" -> {require(tech&&state.equals("OFFERED")&&Boolean.TRUE.equals(db.queryForObject("SELECT expires>clock_timestamp() FROM booking WHERE id=?",Boolean.class,id)),HttpStatus.CONFLICT);
-                if(a.action.equals("decline")){
+                if(a.action().equals("decline")){
                     dispatch.event(id,"DECLINED",u.id());
                     db.update("DELETE FROM visit_slot WHERE booking=? AND provisional=true", id);
                     db.update("UPDATE visit_slot SET booking=NULL WHERE booking=?",id);
@@ -355,27 +367,222 @@ public class WorkApi {
                     next="ASSIGNED";
                 }
             }
+            case "enroute" -> {
+                require(tech && (state.equals("ASSIGNED") || state.equals("SCHEDULED")), HttpStatus.CONFLICT);
+                var preferred = toOffsetDateTime(b.get("preferred"));
+                if (preferred != null) {
+                    Integer bufferMins = db.queryForObject(
+                        "SELECT COALESCE((SELECT config_value::int FROM fixmate_operation_config WHERE config_key='buffer_minutes'), 30)",
+                        Integer.class);
+                    int maxEarlyMins = (bufferMins != null ? bufferMins : 30) + 15;
+                    require(preferred.isBefore(OffsetDateTime.now().plusMinutes(maxEarlyMins)), HttpStatus.CONFLICT);
+                }
+                require(Boolean.TRUE.equals(db.queryForObject("""
+                    SELECT NOT EXISTS(SELECT 1 FROM booking other
+                    WHERE other.technician=? AND other.id<>? AND other.state IN ('ARRIVED','QUOTED','WORKING'))
+                    """, Boolean.class, u.id(), id)), HttpStatus.CONFLICT);
+                db.update("UPDATE booking SET departed_at=now() WHERE id=?", id);
+                var techLoc = db.queryForList("SELECT lat, lon FROM availability WHERE technician=?", u.id());
+                if (!techLoc.isEmpty()) {
+                    db.update("INSERT INTO technician_location(booking, technician, lat, lon) VALUES(?,?,?,?)",
+                        id, u.id(), techLoc.get(0).get("lat"), techLoc.get(0).get("lon"));
+                }
+                next="ENROUTE";
+            }
             case "arrive" -> {
-                require(tech && (state.equals("ASSIGNED") || state.equals("SCHEDULED")),HttpStatus.CONFLICT);
-                // One timing rule for both states: a booking that carries a future appointment time
-                // cannot be started early, whatever state it was stored in. Immediate assignments
-                // have no preferred time and are unaffected.
+                require(tech && (state.equals("ENROUTE") || state.equals("ASSIGNED") || state.equals("SCHEDULED")),HttpStatus.CONFLICT);
                 require(Boolean.TRUE.equals(db.queryForObject("""
                     SELECT COALESCE(preferred<=now()+interval '15 minutes',true) AND NOT EXISTS(SELECT 1 FROM booking other
-                    WHERE other.technician=? AND other.id<>? AND other.state IN ('OFFERED','ASSIGNED','ARRIVED','QUOTED','WORKING'))
+                    WHERE other.technician=? AND other.id<>? AND other.state IN ('OFFERED','ASSIGNED','ENROUTE','ARRIVED','QUOTED','WORKING'))
                     FROM booking WHERE id=?
                     """,Boolean.class,u.id(),id,id)),HttpStatus.CONFLICT);
-                next="ARRIVED";}
-            case "quote" -> {require(tech&&List.of("ARRIVED","QUOTED","WORKING").contains(state)&&a.amount!=null&&a.note!=null&&!a.note.isBlank(),HttpStatus.CONFLICT);
-                db.update("UPDATE booking SET quote=?,quote_note=? WHERE id=?",a.amount,a.note,id);next="QUOTED";}
-            case "approve" -> {require(owner&&state.equals("QUOTED")&&Objects.equals(a.amount,b.get("quote"))&&Objects.equals(a.note,b.get("quote_note")),HttpStatus.CONFLICT);next="WORKING";}
+                db.update("UPDATE booking SET arrived_at=now() WHERE id=?", id);
+                next="ARRIVED";
+            }
+            case "replace" -> {
+                require((owner || u.role().equals("ADMIN")) && List.of("ASSIGNED","SCHEDULED","ENROUTE").contains(state), HttpStatus.CONFLICT);
+                Long prevTech = (Long) b.get("technician");
+                db.update("DELETE FROM visit_slot WHERE booking=? AND provisional=true", id);
+                db.update("UPDATE visit_slot SET booking=NULL WHERE booking=?", id);
+                if (prevTech != null) {
+                    db.update("UPDATE booking SET attempted = array_append(attempted, ?::bigint) WHERE id=? AND NOT (? = ANY(attempted))",
+                        prevTech, id, prevTech);
+                }
+                String reason = a.reason() != null && !a.reason().isBlank() ? a.reason() : a.note();
+                db.update("""
+                    UPDATE booking SET state='REQUESTED', technician=NULL, expires=NULL,
+                                       departed_at=NULL, arrived_at=NULL, delay_alerted=false,
+                                       cancel_reason=COALESCE(?, cancel_reason)
+                    WHERE id=?
+                    """, reason, id);
+                dispatch.event(id, "REPLACEMENT_REQUESTED", u.id());
+                dispatch.offer(id);
+                return;
+            }
+            case "wait" -> {
+                require(owner && List.of("ASSIGNED","SCHEDULED","ENROUTE").contains(state), HttpStatus.CONFLICT);
+                db.update("UPDATE booking SET delay_alerted=false WHERE id=?", id);
+                dispatch.event(id, "CUSTOMER_WAITS", u.id());
+                return;
+            }
+            case "quote" -> {require(tech&&List.of("ARRIVED","QUOTED","WORKING").contains(state)&&a.amount()!=null&&a.note()!=null&&!a.note().isBlank(),HttpStatus.CONFLICT);
+                db.update("UPDATE booking SET quote=?,quote_note=? WHERE id=?",a.amount(),a.note(),id);next="QUOTED";}
+            case "approve" -> {require(owner&&state.equals("QUOTED")&&Objects.equals(a.amount(),b.get("quote"))&&Objects.equals(a.note(),b.get("quote_note")),HttpStatus.CONFLICT);next="WORKING";}
             case "complete" -> {require(tech&&state.equals("WORKING"),HttpStatus.CONFLICT);next="COMPLETED";}
             case "paid" -> {role(u,"ADMIN");require(state.equals("COMPLETED")&&b.get("quote")!=null,HttpStatus.CONFLICT);
                 db.update("UPDATE booking SET paid=true WHERE id=?",id);dispatch.event(id,"PAYMENT_RECORDED",u.id());return;}
-            case "rate" -> {require(owner&&state.equals("COMPLETED")&&b.get("rating")==null&&a.amount!=null&&a.amount<=5,HttpStatus.CONFLICT);
-                db.update("UPDATE booking SET rating=? WHERE id=?",a.amount,id);return;}
+            case "rate" -> {require(owner&&state.equals("COMPLETED")&&b.get("rating")==null&&a.amount()!=null&&a.amount()<=5,HttpStatus.CONFLICT);
+                db.update("UPDATE booking SET rating=? WHERE id=?",a.amount(),id);return;}
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
         db.update("UPDATE booking SET state=?,expires=NULL WHERE id=?",next,id);dispatch.event(id,next,u.id());
+    }
+
+    @PostMapping("/bookings/{id}/location") @Transactional
+    public void updateJourneyLocation(@AuthenticationPrincipal OidcUser auth, @PathVariable UUID id, @Valid @RequestBody JourneyLocationUpdate loc) {
+        var u = members.current(auth); role(u, "TECHNICIAN"); dispatch.lock();
+        var rows = db.queryForList("SELECT technician, state FROM booking WHERE id=? FOR UPDATE", id);
+        require(!rows.isEmpty(), HttpStatus.NOT_FOUND);
+        var b = rows.get(0);
+        require(Objects.equals(b.get("technician"), u.id()), HttpStatus.FORBIDDEN);
+        String state = (String) b.get("state");
+        require("ENROUTE".equals(state), HttpStatus.CONFLICT);
+
+        db.update("""
+            INSERT INTO technician_location(booking, technician, lat, lon, accuracy, recorded_at)
+            VALUES(?,?,?,?,?,clock_timestamp())
+            """, id, u.id(), loc.lat(), loc.lon(), loc.accuracy());
+
+        db.update("UPDATE availability SET lat=?, lon=?, updated_at=now() WHERE technician=?",
+            loc.lat(), loc.lon(), u.id());
+    }
+
+    @GetMapping("/bookings/{id}/tracking")
+    public Map<String, Object> getTracking(@AuthenticationPrincipal OidcUser auth, @PathVariable UUID id) {
+        var u = members.current(auth);
+        var rows = db.queryForList("""
+            SELECT b.id, b.customer, b.technician, b.state, b.lat AS dest_lat, b.lon AS dest_lon,
+                   b.address, b.service, b.preferred, b.departed_at, b.arrived_at, b.delay_alerted,
+                   t.name AS technician_name
+            FROM booking b
+            LEFT JOIN member t ON t.id = b.technician
+            WHERE b.id = ?
+            """, id);
+        require(!rows.isEmpty(), HttpStatus.NOT_FOUND);
+        var b = rows.get(0);
+
+        boolean owner = Objects.equals(b.get("customer"), u.id());
+        boolean tech = Objects.equals(b.get("technician"), u.id());
+        boolean admin = "ADMIN".equals(u.role());
+        require(owner || tech || admin, HttpStatus.FORBIDDEN);
+
+        String state = (String) b.get("state");
+        Map<String, Object> resp = new HashMap<>();
+        resp.put("bookingId", id);
+        resp.put("state", state);
+        resp.put("service", b.get("service"));
+        resp.put("technicianName", b.get("technician_name"));
+        resp.put("destination", Map.of(
+            "lat", b.get("dest_lat"),
+            "lon", b.get("dest_lon"),
+            "address", b.get("address")
+        ));
+        resp.put("preferred", b.get("preferred"));
+        resp.put("departedAt", b.get("departed_at"));
+        resp.put("arrivedAt", b.get("arrived_at"));
+        resp.put("delayAlerted", Boolean.TRUE.equals(b.get("delay_alerted")));
+
+        if (!"ENROUTE".equals(state)) {
+            resp.put("trackingActive", false);
+            resp.put("message", switch (state) {
+                case "OFFERED", "REQUESTED" -> "Technician matching in progress";
+                case "ASSIGNED", "SCHEDULED" -> "Booking confirmed. Live tracking begins when technician departs.";
+                case "ARRIVED" -> "Technician has arrived at the location.";
+                case "QUOTED", "WORKING" -> "Service in progress at the location.";
+                case "COMPLETED" -> "Service completed. Live tracking has ended.";
+                case "CANCELLED" -> "Booking cancelled. Live tracking unavailable.";
+                default -> "Tracking unavailable.";
+            });
+            return resp;
+        }
+
+        var locRows = db.queryForList("""
+            SELECT lat, lon, accuracy, recorded_at,
+                   (recorded_at > clock_timestamp() - make_interval(secs => (
+                       SELECT COALESCE((SELECT config_value::int FROM fixmate_operation_config WHERE config_key='tracking_stale_seconds'), 90)
+                   ))) AS fresh
+            FROM technician_location
+            WHERE booking = ?
+            ORDER BY recorded_at DESC LIMIT 1
+            """, id);
+
+        if (locRows.isEmpty() && b.get("technician") != null) {
+            locRows = db.queryForList("""
+                SELECT lat, lon, NULL as accuracy, updated_at as recorded_at,
+                       (updated_at > clock_timestamp() - interval '90 seconds') AS fresh
+                FROM availability WHERE technician = ?
+                """, b.get("technician"));
+        }
+
+        resp.put("trackingActive", true);
+        if (locRows.isEmpty()) {
+            resp.put("locationAvailable", false);
+            resp.put("message", "Awaiting initial GPS location from technician.");
+            resp.put("eta", "ETA unavailable");
+        } else {
+            var loc = locRows.get(0);
+            double techLat = ((Number) loc.get("lat")).doubleValue();
+            double techLon = ((Number) loc.get("lon")).doubleValue();
+            double destLat = ((Number) b.get("dest_lat")).doubleValue();
+            double destLon = ((Number) b.get("dest_lon")).doubleValue();
+
+            double dLat = destLat - techLat;
+            double dLon = (destLon - techLon) * Math.cos(Math.toRadians(destLat));
+            double distanceKm = Math.round(111.0 * Math.sqrt(dLat * dLat + dLon * dLon) * 10.0) / 10.0;
+
+            boolean fresh = Boolean.TRUE.equals(loc.get("fresh"));
+            resp.put("locationAvailable", true);
+            resp.put("technicianLocation", Map.of(
+                "lat", techLat,
+                "lon", techLon,
+                "accuracy", loc.get("accuracy") != null ? loc.get("accuracy") : 0,
+                "recordedAt", loc.get("recorded_at"),
+                "fresh", fresh
+            ));
+            resp.put("distanceKm", distanceKm);
+            resp.put("eta", "ETA unavailable (live road routing not configured)");
+            resp.put("message", fresh
+                ? "Technician is on the way (approx. " + distanceKm + " km away)."
+                : "Technician is on the way (GPS signal weak or delayed).");
+        }
+        return resp;
+    }
+
+    @GetMapping("/admin/delays")
+    public List<Map<String, Object>> getDelays(@AuthenticationPrincipal OidcUser auth) {
+        var u = members.current(auth); role(u, "ADMIN");
+        return db.queryForList("""
+            SELECT b.id, b.service, b.wheels, b.tyre, b.address, b.lat, b.lon, b.issue,
+                   b.preferred, b.state, b.technician, b.departed_at, b.arrived_at,
+                   b.delay_alerted, b.cancel_reason, b.created_at,
+                   m.name AS customer_name, t.name AS technician_name,
+                   coalesce(array_length(b.attempted, 1), 0) AS attempted_count
+            FROM booking b
+            JOIN member m ON m.id = b.customer
+            LEFT JOIN member t ON t.id = b.technician
+            WHERE b.delay_alerted = true
+               OR (b.state = 'SCHEDULED' AND b.preferred < now() - interval '15 minutes')
+               OR (b.state = 'ASSIGNED' AND b.preferred IS NULL AND b.created_at < now() - interval '30 minutes')
+               OR (b.state = 'ENROUTE' AND b.departed_at < now() - interval '45 minutes')
+            ORDER BY b.created_at DESC LIMIT 100
+            """);
+    }
+
+    @PostMapping("/admin/bookings/{id}/resolve-delay") @Transactional
+    public void resolveDelay(@AuthenticationPrincipal OidcUser auth, @PathVariable UUID id) {
+        var u = members.current(auth); role(u, "ADMIN"); dispatch.lock();
+        int updated = db.update("UPDATE booking SET delay_alerted=false WHERE id=?", id);
+        require(updated == 1, HttpStatus.NOT_FOUND);
+        dispatch.event(id, "DELAY_RESOLVED", u.id());
     }
 }
