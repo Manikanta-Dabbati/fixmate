@@ -15,6 +15,7 @@ import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.test.context.ActiveProfiles;
 
 import javax.sql.DataSource;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -85,6 +86,43 @@ class MigrationUpgradeTest {
                 )
                 """, Boolean.class, schema);
             assertTrue(hasDepartedAt, "booking must have departed_at column in V8");
+        } finally {
+            db.execute("SET search_path TO public");
+            db.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+        }
+    }
+
+    @Test void cleanV1ThroughV9MigrationAppliesCleanly() {
+        String schema = "flyway_clean_v9_test";
+        db.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+        db.execute("CREATE SCHEMA " + schema);
+        try {
+            db.execute("SET search_path TO " + schema + ", public");
+            Flyway flyway = Flyway.configure()
+                .dataSource(dataSource)
+                .schemas(schema)
+                .locations("classpath:db/migration")
+                .target("9")
+                .load();
+
+            var result = flyway.migrate();
+            assertTrue(result.success, "Clean V1-V9 migration must succeed");
+            assertEquals(9, result.migrationsExecuted, "Expected exactly 9 migrations executed from clean baseline");
+
+            for (String tbl : List.of("booking_quote", "booking_quote_item", "booking_message", "booking_payment")) {
+                Boolean exists = db.queryForObject("""
+                    SELECT EXISTS(
+                        SELECT 1 FROM information_schema.tables
+                        WHERE table_schema=? AND table_name=?
+                    )
+                    """, Boolean.class, schema, tbl);
+                assertTrue(exists, tbl + " table must exist in V9");
+            }
+
+            Integer fee = db.queryForObject(
+                "SELECT config_value::integer FROM " + schema + ".fixmate_operation_config WHERE config_key='inspection_fee_default'",
+                Integer.class);
+            assertEquals(199, fee);
         } finally {
             db.execute("SET search_path TO public");
             db.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
