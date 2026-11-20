@@ -58,7 +58,9 @@ $required = [ordered]@{
     )
     'in.fixmate.api.operations.MigrationUpgradeTest' = @(
         'cleanV1ThroughV8MigrationAppliesCleanly'
+        'cleanV1ThroughV9MigrationAppliesCleanly'
         'upgradeFromV1ToV5BaselineToV8SucceedsWithoutRepairAndPreservesBookings'
+        'upgradeFromV8ToV9AppliesCleanlyAndPreservesHistoricalData'
     )
     'in.fixmate.api.operations.TechnicianJourneyTest' = @(
         'onlyAssignedTechnicianCanMarkEnroute'
@@ -120,6 +122,32 @@ $required = [ordered]@{
         'manualAssignmentRejectsInsufficientTechnicianWheelCapacity'
         'manualAssignmentRejectsPublishedSlotOutsideServiceRadius'
         'concurrentFutureAssignmentsCannotShareTechnicianCapacity'
+    )
+    'in.fixmate.api.operations.QuotationInspectionTest' = @(
+        'inspectionFeeRemainsZeroWhenUnapprovedAndPopulatesWhenFounderApproves'
+        'itemizedQuotationSubmissionAndVersioning'
+        'quotationValidationRejectsInvalidQuantitiesAndNegativePrices'
+        'quotationRevisionAndApprovalFlow'
+        'customerDeclinesQuoteAndSettlesOnInspectionFee'
+    )
+    'in.fixmate.api.operations.BookingChatTest' = @(
+        'customerAndTechnicianCanChatOnAssignedBooking'
+        'attachmentSecurityAndValidation'
+        'adminCanMonitorAndPostMessagesOnAnyBooking'
+        'unauthorizedUsersCannotAccessBookingChat'
+        'chatValidationAndNotFoundHandling'
+    )
+    'in.fixmate.api.operations.PaymentReceiptTest' = @(
+        'cashPaymentCollectionByTechnicianAtLocation'
+        'companyUpiPaymentFlowAndIntentGeneration'
+        'digitalReceiptGenerationAfterPayment'
+        'preventDoublePaymentAndRepeatedVerification'
+        'paymentRejectionFlowAndUnauthorizedAccessChecks'
+    )
+    'in.fixmate.api.operations.ReconciliationTest' = @(
+        'adminCanViewReconciliationSummaryAndPaymentsList'
+        'adminCanVerifyAndRejectPayments'
+        'nonAdminUsersCannotAccessReconciliationOrVerifyPayments'
     )
 }
 
