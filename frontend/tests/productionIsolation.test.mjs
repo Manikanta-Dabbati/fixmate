@@ -1,4 +1,4 @@
-import test, { describe, it } from 'node:test';
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 describe('Fixmate Phase 5 — Production Preview Isolation & Expiry Safety', () => {

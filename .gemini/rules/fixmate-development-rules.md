@@ -67,9 +67,16 @@ These rules govern all autonomous development, maintenance, and testing across t
 
 ---
 
-## 10. GPS Privacy Boundaries
-- Zero technician location streaming or background tracking before departure (`state !== "ENROUTE"`), after arrival, or after booking completion/cancellation.
-- Preserve customer and technician privacy across all tracking endpoints and UI components.
+## 10. GPS Privacy Boundaries & Location Channels
+- **Two Distinct Location Channels**:
+  1. **Private Technician Presence Heartbeat (`/api/v1/work/presence/location`)**:
+     - Authorized, on-duty technicians transmit periodic location updates privately to the Fixmate backend solely for platform dispatch eligibility and proximity calculations.
+     - Presence heartbeats are strictly internal to operations and must NEVER be visible or exposed to customers or other technicians.
+  2. **Customer-Visible Live Journey Tracking (`/api/v1/work/bookings/{id}/location`)**:
+     - Live location streaming to the customer is strictly restricted to the `ENROUTE` stage (from technician departure until arrival).
+     - Customer-visible tracking terminates immediately upon arrival (`ARRIVED`), job completion (`COMPLETED`), or booking cancellation (`CANCELLED`).
+     - Customers never have access to technician coordinates before departure (`OFFERED`, `ACCEPTED`), after arrival, or after job termination.
+- Preserve customer and technician privacy across all tracking endpoints, maps, and UI components.
 
 ---
 
