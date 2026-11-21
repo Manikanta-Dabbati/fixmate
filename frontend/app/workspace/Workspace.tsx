@@ -69,6 +69,13 @@ export default function Workspace({ initialService }: { initialService: string }
     return "LIVE";
   });
 
+  const [viewParam] = useState<string | null>(() => {
+    if (typeof window !== "undefined") {
+      return new URLSearchParams(window.location.search).get("view");
+    }
+    return null;
+  });
+
   // Safe state mutators that are strictly no-ops in production
   const setDevModeSafe = useCallback((val: boolean) => {
     if (!IS_DEV) return;
@@ -475,72 +482,96 @@ export default function Workspace({ initialService }: { initialService: string }
             ========================================================================== */}
         {currentRole === "CUSTOMER" && activeBoard && (
           <div>
-            <CustomerHero
-              initialService={selectedService}
-              onSelectService={handleSelectService}
-            />
-
-            <ServiceSelector
-              selectedService={selectedService}
-              onSelect={handleSelectService}
-            />
-
-            <BookingWizard
-              initialService={selectedService}
-              services={activeBoard.services}
-              inspectionFeeApproved={Boolean(activeBoard.inspectionFeeApproved)}
-              inspectionFees={activeBoard.inspectionFees}
-              onSubmit={handleBookingSubmit}
-              busy={busy}
-              apiPrefix={api}
-            />
-
-            {/* Active Bookings Section */}
-            <div id="active-booking-section" style={{ marginTop: "40px" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "18px" }}>
-                <Clock size={20} style={{ color: "var(--brand-blue)" }} />
-                <h2 style={{ fontSize: "20px", fontWeight: 700, color: "var(--ink-900)", margin: 0 }}>
-                  Active Service Bookings
-                </h2>
-              </div>
-
-              {activeBoard.jobs.filter(j => !["COMPLETED", "CANCELLED", "UNAVAILABLE"].includes(j.state))
-                .length === 0 ? (
-                <div
-                  className="card"
-                  style={{
-                    padding: "32px 20px",
-                    textAlign: "center",
-                    color: "var(--ink-500)",
-                    fontSize: "14px"
-                  }}
-                >
-                  No active bookings in progress. Choose a service above to dispatch a certified technician!
+            {viewParam === "history" ? (
+              <div id="booking-history-section">
+                <div style={{ marginBottom: "24px" }}>
+                  <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "var(--brand-blue-subtle)", color: "var(--brand-blue)", padding: "4px 10px", borderRadius: "12px", fontSize: "12px", fontWeight: 700, marginBottom: "8px" }}>
+                    <Clock size={13} />
+                    <span>SERVICE RECORDS & TAX INVOICES</span>
+                  </div>
+                  <h1 style={{ margin: "4px 0 6px", fontSize: "24px", fontWeight: 800, color: "var(--ink-900)" }}>
+                    Customer Booking History & Receipts
+                  </h1>
+                  <p style={{ margin: 0, fontSize: "14px", color: "var(--ink-600)" }}>
+                    Review past repair services, completed job details, specialist assignments, and access digital tax invoices.
+                  </p>
                 </div>
-              ) : (
-                activeBoard.jobs
-                  .filter(j => !["COMPLETED", "CANCELLED", "UNAVAILABLE"].includes(j.state))
-                  .map(j => (
-                    <ActiveBookingCard
-                      key={j.id}
-                      job={j}
-                      csrf={activeBoard.csrf}
-                      currentUserName={activeBoard.user.name}
-                      onAction={act}
-                      onReload={load}
-                      busy={busy}
-                      apiPrefix={api}
-                    />
-                  ))
-              )}
-            </div>
+                <BookingHistory
+                  jobs={activeBoard.jobs}
+                  csrf={activeBoard.csrf}
+                  apiPrefix={api}
+                />
+              </div>
+            ) : (
+              <>
+                <CustomerHero
+                  initialService={selectedService}
+                  onSelectService={handleSelectService}
+                />
 
-            {/* Booking History & Invoices */}
-            <BookingHistory
-              jobs={activeBoard.jobs}
-              csrf={activeBoard.csrf}
-              apiPrefix={api}
-            />
+                <ServiceSelector
+                  selectedService={selectedService}
+                  onSelect={handleSelectService}
+                />
+
+                <BookingWizard
+                  initialService={selectedService}
+                  services={activeBoard.services}
+                  inspectionFeeApproved={Boolean(activeBoard.inspectionFeeApproved)}
+                  inspectionFees={activeBoard.inspectionFees}
+                  onSubmit={handleBookingSubmit}
+                  busy={busy}
+                  apiPrefix={api}
+                />
+
+                {/* Active Bookings Section */}
+                <div id="active-booking-section" style={{ marginTop: "40px" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "18px" }}>
+                    <Clock size={20} style={{ color: "var(--brand-blue)" }} />
+                    <h2 style={{ fontSize: "20px", fontWeight: 700, color: "var(--ink-900)", margin: 0 }}>
+                      Active Service Bookings
+                    </h2>
+                  </div>
+
+                  {activeBoard.jobs.filter(j => !["COMPLETED", "CANCELLED", "UNAVAILABLE"].includes(j.state))
+                    .length === 0 ? (
+                    <div
+                      className="card"
+                      style={{
+                        padding: "32px 20px",
+                        textAlign: "center",
+                        color: "var(--ink-500)",
+                        fontSize: "14px"
+                      }}
+                    >
+                      No active bookings in progress. Choose a service above to dispatch a certified technician!
+                    </div>
+                  ) : (
+                    activeBoard.jobs
+                      .filter(j => !["COMPLETED", "CANCELLED", "UNAVAILABLE"].includes(j.state))
+                      .map(j => (
+                        <ActiveBookingCard
+                          key={j.id}
+                          job={j}
+                          csrf={activeBoard.csrf}
+                          currentUserName={activeBoard.user.name}
+                          onAction={act}
+                          onReload={load}
+                          busy={busy}
+                          apiPrefix={api}
+                        />
+                      ))
+                  )}
+                </div>
+
+                {/* Booking History & Invoices */}
+                <BookingHistory
+                  jobs={activeBoard.jobs}
+                  csrf={activeBoard.csrf}
+                  apiPrefix={api}
+                />
+              </>
+            )}
           </div>
         )}
 

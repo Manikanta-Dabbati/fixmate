@@ -18,7 +18,8 @@ import {
   ArrowRight,
   ArrowLeft,
   CheckCircle2,
-  RotateCcw
+  RotateCcw,
+  Wrench
 } from "lucide-react";
 
 import {
@@ -79,7 +80,7 @@ export default function DemoPage() {
       const sp = new URLSearchParams(window.location.search);
       if (sp.get("delay") === "true") delayAlerted = true;
       if (sp.get("quoteApproved") === "true") quoteApproved = true;
-      if (sp.get("paid") === "true") paid = true;
+      if (sp.get("paid") === "true" || sp.get("receipt") === "open") paid = true;
       if (sp.get("paymentMethod")) paymentMethod = sp.get("paymentMethod")!;
     }
     return {
@@ -92,6 +93,27 @@ export default function DemoPage() {
       paymentMethod,
       delayAlerted
     };
+  });
+
+  const [roleParam] = useState<string | null>(() => {
+    if (typeof window !== "undefined") {
+      return new URLSearchParams(window.location.search).get("role");
+    }
+    return null;
+  });
+
+  const [viewParam] = useState<string | null>(() => {
+    if (typeof window !== "undefined") {
+      return new URLSearchParams(window.location.search).get("view");
+    }
+    return null;
+  });
+
+  const [isCompletedParam] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      return new URLSearchParams(window.location.search).get("completed") === "true";
+    }
+    return false;
   });
 
   const activeStage = STAGES.find(s => s.id === currentStage) || STAGES[0];
@@ -449,16 +471,32 @@ export default function DemoPage() {
             ========================================================================== */}
         {currentStage === 5 && (
           <div>
-            <ActiveBookingCard
-              job={{
-                ...syntheticJob,
-                state: "ENROUTE"
-              }}
-              csrf="demo-csrf"
-              currentUserName="Arjun Reddy"
-              onAction={async () => true}
-              onReload={async () => {}}
-            />
+            {roleParam?.toUpperCase() === "TECHNICIAN" ? (
+              <TechnicianActiveJob
+                job={{
+                  ...syntheticJob,
+                  state: "ENROUTE"
+                }}
+                csrf="demo-csrf"
+                currentUserName="Ramesh Kumar"
+                onAction={async () => {
+                  setCurrentStage(6);
+                  return true;
+                }}
+                onReload={async () => {}}
+              />
+            ) : (
+              <ActiveBookingCard
+                job={{
+                  ...syntheticJob,
+                  state: "ENROUTE"
+                }}
+                csrf="demo-csrf"
+                currentUserName="Arjun Reddy"
+                onAction={async () => true}
+                onReload={async () => {}}
+              />
+            )}
 
             <div style={{ marginTop: "16px", textAlign: "center" }}>
               <Button
@@ -477,30 +515,57 @@ export default function DemoPage() {
             ========================================================================== */}
         {currentStage === 6 && (
           <div>
-            <TechnicianActiveJob
-              job={{
-                ...syntheticJob,
-                state: "ARRIVED"
-              }}
-              csrf="demo-csrf"
-              currentUserName="Ramesh Kumar"
-              onAction={async () => {
-                setCurrentStage(7);
-                return true;
-              }}
-              onReload={async () => {}}
-            />
+            {viewParam === "quoteBuilder" ? (
+              <div>
+                <div style={{ marginBottom: "16px" }}>
+                  <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "var(--brand-blue-subtle)", color: "var(--brand-blue)", padding: "4px 10px", borderRadius: "12px", fontSize: "12px", fontWeight: 700, marginBottom: "8px" }}>
+                    <Wrench size={13} />
+                    <span>FIELD DIAGNOSTIC ESTIMATE</span>
+                  </div>
+                  <h2 style={{ fontSize: "20px", fontWeight: 800, margin: "4px 0", color: "var(--ink-900)" }}>
+                    Technician Line-Item Quotation Builder
+                  </h2>
+                  <p style={{ fontSize: "13.5px", color: "var(--ink-600)", margin: 0 }}>
+                    Build and submit itemized parts and labor for customer in-app approval before starting repair work.
+                  </p>
+                </div>
+                <ItemizedQuoteBuilder
+                  job={syntheticJob}
+                  onQuoteSubmit={async (items) => {
+                    const total = items.reduce((s, it) => s + it.totalPrice, 0);
+                    setDemoState(prev => ({ ...prev, quoteAmount: total }));
+                    setCurrentStage(7);
+                  }}
+                />
+              </div>
+            ) : (
+              <>
+                <TechnicianActiveJob
+                  job={{
+                    ...syntheticJob,
+                    state: "ARRIVED"
+                  }}
+                  csrf="demo-csrf"
+                  currentUserName="Ramesh Kumar"
+                  onAction={async () => {
+                    setCurrentStage(7);
+                    return true;
+                  }}
+                  onReload={async () => {}}
+                />
 
-            <div style={{ marginTop: "16px" }}>
-              <ItemizedQuoteBuilder
-                job={syntheticJob}
-                onQuoteSubmit={async (items) => {
-                  const total = items.reduce((s, it) => s + it.totalPrice, 0);
-                  setDemoState(prev => ({ ...prev, quoteAmount: total }));
-                  setCurrentStage(7);
-                }}
-              />
-            </div>
+                <div style={{ marginTop: "16px" }}>
+                  <ItemizedQuoteBuilder
+                    job={syntheticJob}
+                    onQuoteSubmit={async (items) => {
+                      const total = items.reduce((s, it) => s + it.totalPrice, 0);
+                      setDemoState(prev => ({ ...prev, quoteAmount: total }));
+                      setCurrentStage(7);
+                    }}
+                  />
+                </div>
+              </>
+            )}
           </div>
         )}
 
@@ -533,7 +598,8 @@ export default function DemoPage() {
             <TechnicianActiveJob
               job={{
                 ...syntheticJob,
-                state: "WORKING"
+                state: isCompletedParam ? "COMPLETED" : "WORKING",
+                paid: isCompletedParam ? true : demoState.paid
               }}
               csrf="demo-csrf"
               currentUserName="Ramesh Kumar"
