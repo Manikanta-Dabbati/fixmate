@@ -18,20 +18,28 @@ export function ItemizedQuoteBuilder({
   busy = false,
   apiPrefix = "/api/v1/work"
 }: ItemizedQuoteBuilderProps) {
-  const [items, setItems] = useState<QuoteItemLine[]>([
-    {
-      itemType: "LABOR",
-      description: "Standard repair service & diagnostics",
-      quantity: 1,
-      unitPrice: 350,
-      totalPrice: 350
-    }
-  ]);
+  const [items, setItems] = useState<QuoteItemLine[]>(() => {
+    const isDemo = job.id.startsWith("fm-demo");
+    return [
+      {
+        itemType: "LABOR",
+        description: isDemo
+          ? "Tubeless radial tyre puncture repair & valve seal"
+          : "Standard repair service & diagnostics",
+        quantity: 1,
+        unitPrice: isDemo ? 301 : 350,
+        totalPrice: isDemo ? 301 : 350
+      }
+    ];
+  });
   const [notes, setNotes] = useState("Estimated labor and replacement parts. Direct transparent pricing.");
   const [quoteHistory, setQuoteHistory] = useState<QuoteRecord[]>([]);
 
   useEffect(() => {
     let active = true;
+    if (job.id.startsWith("fm-demo") || !apiPrefix || apiPrefix.includes("demo")) {
+      return;
+    }
     void (async () => {
       try {
         const res = await fetch(`${apiPrefix}/bookings/${job.id}/quotes`, { cache: "no-store" });

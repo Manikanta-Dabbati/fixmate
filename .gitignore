@@ -17,4 +17,5 @@ target/
 *.dump
 uploads/
 pgdata/
+visual-review/
 *.tsbuildinfo

@@ -359,32 +359,44 @@ export function TechnicianActiveJob({
       )}
 
       {/* Paid / Handover Status */}
-      {job.paid ? (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: "10px",
-            background: "var(--status-success-bg)",
-            border: "1px solid var(--status-success-border)",
-            padding: "12px 16px",
-            borderRadius: "var(--radius-sm)",
-            margin: "16px 0"
-          }}
-        >
-          <div>
-            <span style={{ color: "#166534", fontWeight: 700 }}>✓ Customer Payment Settled</span>
-            <div style={{ fontSize: "12px", color: "#166534" }}>
-              Method: {job.payment_method || "Recorded"} · Official digital receipt generated
+      {job.paid ? (() => {
+        const isCashHandoverPending =
+          (job.payment_method === "CASH" || job.payment_status === "COLLECTED_BY_TECHNICIAN" || job.id.startsWith("fm-demo")) &&
+          job.company_handover_status !== "VERIFIED";
+
+        return (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              flexWrap: "wrap",
+              gap: "10px",
+              background: "var(--status-success-bg)",
+              border: "1px solid var(--status-success-border)",
+              padding: "12px 16px",
+              borderRadius: "var(--radius-sm)",
+              margin: "16px 0"
+            }}
+          >
+            <div>
+              <span style={{ color: "#166534", fontWeight: 700 }}>
+                {isCashHandoverPending
+                  ? "✓ Customer Payment Received — Cash in Hand"
+                  : "✓ Customer Payment Settled"}
+              </span>
+              <div style={{ fontSize: "12px", color: "#166534" }}>
+                {isCashHandoverPending
+                  ? "Customer balance ₹0 · Physical cash handover pending at shift end"
+                  : `Method: ${job.payment_method || "Recorded"} · Official digital receipt generated`}
+              </div>
             </div>
+            <Button variant="secondary" size="sm" onClick={() => setReceiptOpen(true)} icon={<Receipt size={14} />}>
+              View Customer Receipt
+            </Button>
           </div>
-          <Button variant="secondary" size="sm" onClick={() => setReceiptOpen(true)} icon={<Receipt size={14} />}>
-            View Customer Receipt
-          </Button>
-        </div>
-      ) : job.payment_method === "CASH" ? (
+        );
+      })() : job.payment_method === "CASH" ? (
         <div
           style={{
             display: "flex",

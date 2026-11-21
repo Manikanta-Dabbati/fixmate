@@ -88,17 +88,12 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
   onBookingCreated,
   initialStep
 }) => {
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(() => {
-    if (initialStep) return initialStep;
-    if (typeof window !== "undefined") {
-      const sp = new URLSearchParams(window.location.search);
-      const ws = sp.get("wizardStep");
-      if (ws === "1" || ws === "2" || ws === "3" || ws === "4") {
-        return parseInt(ws, 10) as 1 | 2 | 3 | 4;
-      }
-    }
-    return 1;
-  });
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(() => initialStep || 1);
+  const [prevInitialStep, setPrevInitialStep] = useState(initialStep);
+  if (initialStep !== prevInitialStep) {
+    setPrevInitialStep(initialStep);
+    setStep(initialStep || 1);
+  }
   const [confirmedBookingId, setConfirmedBookingId] = useState<string | null>(null);
 
   const [service, setService] = useState(initialService || "Puncture assistance");

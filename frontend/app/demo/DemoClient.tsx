@@ -85,7 +85,7 @@ export function DemoClient({ initialSearchParams = {} }: DemoClientProps) {
       bookingId: "fm-demo-7821",
       jobState: "REQUESTED",
       technicianName: "Ramesh Kumar (Assigned Field Technician)",
-      quoteAmount: 450,
+      quoteAmount: 301,
       quoteApproved,
       paid,
       paymentMethod,
@@ -133,6 +133,9 @@ export function DemoClient({ initialSearchParams = {} }: DemoClientProps) {
     has_photo: true,
     paid: demoState.paid,
     payment_method: demoState.paid ? demoState.paymentMethod : "CASH",
+    payment_status: demoState.paid ? "COLLECTED_BY_TECHNICIAN" : null,
+    company_handover_status: demoState.paid ? "PENDING_HANDOVER" : null,
+    payment_ref: demoState.paid ? "CASH-REC-7821" : null,
     delay_alerted: demoState.delayAlerted,
     inspection_fee: 149,
     inspection_fee_waived: demoState.quoteApproved,
@@ -153,7 +156,7 @@ export function DemoClient({ initialSearchParams = {} }: DemoClientProps) {
       bookingId: "fm-demo-7821",
       jobState: "REQUESTED",
       technicianName: "Ramesh Kumar (Assigned Field Technician)",
-      quoteAmount: 450,
+      quoteAmount: 301,
       quoteApproved: false,
       paid: false,
       paymentMethod: "CASH",
@@ -360,6 +363,17 @@ export function DemoClient({ initialSearchParams = {} }: DemoClientProps) {
         {currentStage === 2 && (
           <div>
             <BookingWizard
+              initialStep={
+                getParam("wizardStep") === "1"
+                  ? 1
+                  : getParam("wizardStep") === "2"
+                  ? 2
+                  : getParam("wizardStep") === "3"
+                  ? 3
+                  : getParam("wizardStep") === "4"
+                  ? 4
+                  : 1
+              }
               initialService={selectedService}
               services={sampleCustomerBoard.services}
               inspectionFeeApproved={true}

@@ -10,7 +10,9 @@ interface TechnicianHandoverCardProps {
 export function TechnicianHandoverCard({ jobs }: TechnicianHandoverCardProps) {
   // Find jobs completed or cash collected by technician pending company handover
   const pendingHandoverJobs = jobs.filter(
-    j => j.payment_method === "CASH" && !j.paid
+    j =>
+      (j.payment_method === "CASH" || j.payment_status === "COLLECTED_BY_TECHNICIAN") &&
+      j.company_handover_status !== "VERIFIED"
   );
 
   const totalCashInHand = pendingHandoverJobs.reduce((sum, j) => {
@@ -111,7 +113,7 @@ export function TechnicianHandoverCard({ jobs }: TechnicianHandoverCardProps) {
               }}
             >
               <span style={{ color: "var(--ink-800)" }}>
-                Booking <span style={{ fontFamily: "var(--font-mono)" }}>{j.id.slice(0, 8)}…</span> ({j.service})
+                Booking <span style={{ fontFamily: "var(--font-mono)" }}>{j.id}</span> ({j.service})
               </span>
               <strong style={{ color: "var(--ink-900)" }}>₹{amt}</strong>
             </div>

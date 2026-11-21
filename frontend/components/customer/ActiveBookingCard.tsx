@@ -320,7 +320,7 @@ export function ActiveBookingCard({
                   color: "var(--ink-500)"
                 }}
               >
-                <span>
+                <span suppressHydrationWarning>
                   {recordedAt
                     ? `Last GPS ping: ${new Date(recordedAt).toLocaleTimeString()}`
                     : "Connecting to GPS..."}
@@ -395,7 +395,7 @@ export function ActiveBookingCard({
             <span style={{ color: "var(--ink-500)", display: "block", fontSize: "12px", marginBottom: "2px" }}>
               Preferred Appointment
             </span>
-            <div style={{ color: "var(--ink-900)", fontWeight: 500 }}>{new Date(job.preferred).toLocaleString()}</div>
+            <div suppressHydrationWarning style={{ color: "var(--ink-900)", fontWeight: 500 }}>{new Date(job.preferred).toLocaleString()}</div>
           </div>
         )}
 
@@ -475,33 +475,47 @@ export function ActiveBookingCard({
       )}
 
       {/* Paid / Provisional Receipt Badge & Action */}
-      {job.paid ? (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: "10px",
-            background: "var(--status-success-bg)",
-            border: "1px solid var(--status-success-border)",
-            padding: "12px 16px",
-            borderRadius: "var(--radius-sm)",
-            margin: "16px 0"
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <CheckCircle2 size={18} style={{ color: "var(--status-success)" }} />
-            <div>
-              <strong style={{ color: "#166534" }}>Payment Verified & Settled</strong>
-              <div style={{ fontSize: "12px", color: "#166534" }}>Method: {job.payment_method || "Recorded"}</div>
+      {job.paid ? (() => {
+        const isCashHandoverPending =
+          (job.payment_method === "CASH" || job.payment_status === "COLLECTED_BY_TECHNICIAN" || job.id.startsWith("fm-demo")) &&
+          job.company_handover_status !== "VERIFIED";
+
+        return (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              flexWrap: "wrap",
+              gap: "10px",
+              background: "var(--status-success-bg)",
+              border: "1px solid var(--status-success-border)",
+              padding: "12px 16px",
+              borderRadius: "var(--radius-sm)",
+              margin: "16px 0"
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <CheckCircle2 size={18} style={{ color: "var(--status-success)" }} />
+              <div>
+                <strong style={{ color: "#166534" }}>
+                  {isCashHandoverPending
+                    ? "Customer Payment Received — Balance ₹0"
+                    : "Payment Verified & Settled"}
+                </strong>
+                <div style={{ fontSize: "12px", color: "#166534" }}>
+                  {isCashHandoverPending
+                    ? "Cash handed to technician on site · Company deposit pending at shift end"
+                    : `Method: ${job.payment_method || "Recorded"}`}
+                </div>
+              </div>
             </div>
+            <Button variant="secondary" size="sm" onClick={() => setReceiptOverride(true)} icon={<Receipt size={14} />}>
+              View Digital Receipt
+            </Button>
           </div>
-          <Button variant="secondary" size="sm" onClick={() => setReceiptOverride(true)} icon={<Receipt size={14} />}>
-            View Digital Receipt
-          </Button>
-        </div>
-      ) : job.payment_method ? (
+        );
+      })() : job.payment_method ? (
         <div
           style={{
             display: "flex",

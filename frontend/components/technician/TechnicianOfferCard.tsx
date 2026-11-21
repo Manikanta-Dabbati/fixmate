@@ -84,6 +84,7 @@ export function TechnicianOfferCard({
         }}
       >
         <div
+          suppressHydrationWarning
           style={{
             height: "100%",
             width: `${progressPercent}%`,

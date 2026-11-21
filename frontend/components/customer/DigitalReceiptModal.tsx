@@ -16,44 +16,8 @@ interface DigitalReceiptModalProps {
   demoReceipt?: DigitalReceiptData;
 }
 
-export const syntheticDemoReceipt: DigitalReceiptData = {
-  receiptNumber: "FMX-DEMO-2026-001",
-  bookingId: "fm-demo-7821",
-  date: "2026-11-21T18:45:00Z",
-  customerName: "Arjun Reddy",
-  technicianName: "Ramesh Kumar (Assigned Field Technician)",
-  service: "Puncture assistance",
-  address: "Cyber Towers Junction, Hitec City, Hyderabad 500081",
-  items: [
-    {
-      description: "On-site Roadside Diagnostic Inspection",
-      itemType: "DIAGNOSTIC",
-      quantity: 1,
-      unitPrice: 149,
-      totalPrice: 149
-    },
-    {
-      description: "Tubeless Radial Tyre Puncture Repair & Valve Seal",
-      itemType: "LABOR_AND_PARTS",
-      quantity: 1,
-      unitPrice: 301,
-      totalPrice: 301
-    }
-  ],
-  grossAmount: 450,
-  inspectionFeeCredit: 149,
-  totalAmount: 301,
-  amountPaid: 301,
-  customerPaid: 301,
-  pendingHandover: 301,
-  balanceDue: 0,
-  paymentStatus: "COLLECTED_BY_TECHNICIAN",
-  companyHandoverStatus: "PENDING_HANDOVER",
-  paymentMethod: "CASH",
-  paymentRef: "CASH-HANDOVER-7821",
-  companyName: "Fixmate Demonstration Environment (Synthetic Preview)",
-  companyAddress: "Fixmate Interactive Simulation Instance · Not a Legal Invoice · No Tax / GST Applicable"
-};
+import { syntheticDemoReceipt } from "@/fixtures/sampleData";
+export { syntheticDemoReceipt };
 
 export function DigitalReceiptModal({
   jobId,
@@ -338,7 +302,7 @@ export function DigitalReceiptModal({
             </div>
             <div>
               <strong style={{ color: "var(--ink-600)" }}>Date:</strong>{" "}
-              <span style={{ color: "var(--ink-900)" }}>{receipt.date ? new Date(receipt.date).toLocaleString() : "—"}</span>
+              <span suppressHydrationWarning style={{ color: "var(--ink-900)" }}>{receipt.date ? new Date(receipt.date).toLocaleString() : "—"}</span>
             </div>
             <div>
               <strong style={{ color: "var(--ink-600)" }}>Payment Method:</strong>{" "}

@@ -6,68 +6,14 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { RefreshCw } from "lucide-react";
+import { syntheticReconData } from "@/fixtures/sampleData";
 
 interface AdminReconciliationViewProps {
   csrf: string;
   apiPrefix?: string;
 }
 
-const fallbackReconData: ReconData = {
-  summary: {
-    totalCollected: 14250,
-    cashCollected: 6400,
-    upiCollected: 7850,
-    pendingCashHandover: 1250,
-    pendingUpiVerification: 950,
-    rejectedPaymentsCount: 0
-  },
-  payments: [
-    {
-      id: 101,
-      booking: "fm-demo-7821",
-      amount: 450,
-      method: "CASH",
-      payment_type: "SETTLEMENT",
-      status: "COLLECTED_BY_TECHNICIAN",
-      transaction_ref: "CASH-REC-7821",
-      notes: "Cash collected on site; customer balance is ₹0, technician handover pending",
-      recorded_at: "2026-11-21T18:30:00Z",
-      collected_by_name: "Ramesh Kumar",
-      service: "Puncture assistance",
-      customer_name: "Arjun Reddy"
-    },
-    {
-      id: 102,
-      booking: "fm-upi-9920",
-      amount: 950,
-      method: "UPI",
-      payment_type: "SETTLEMENT",
-      status: "PENDING_VERIFICATION",
-      transaction_ref: "UPI-UTR-98234112",
-      notes: "Customer self-reported UTR; awaiting bank statement verification",
-      recorded_at: "2026-11-21T17:15:00Z",
-      collected_by_name: "Kiran Goud",
-      service: "Vehicle repair",
-      customer_name: "Sneha Rao"
-    },
-    {
-      id: 103,
-      booking: "fm-set-5510",
-      amount: 1800,
-      method: "CASH",
-      payment_type: "SETTLEMENT",
-      status: "VERIFIED",
-      transaction_ref: "CASH-DEP-4491",
-      notes: "Physically deposited at Hyderabad operations center",
-      recorded_at: "2026-11-21T14:00:00Z",
-      verified_at: "2026-11-21T15:30:00Z",
-      collected_by_name: "Suresh Varma",
-      verified_by_name: "Deepa Nair (Operations)",
-      service: "AC repair",
-      customer_name: "Vikram Malhotra"
-    }
-  ]
-};
+const fallbackReconData: ReconData = syntheticReconData;
 
 export function AdminReconciliationView({
   csrf,

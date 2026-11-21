@@ -27,21 +27,21 @@ import {
   Clock
 } from "lucide-react";
 
-import {
-  sampleCustomerBoard,
-  sampleTechnicianBoard,
-  sampleAdminBoard
-} from "@/fixtures/sampleData";
-
 const IS_DEV = process.env.NODE_ENV !== "production";
 const api = "/api/v1/work";
 
 export default function Workspace({
   initialService,
-  initialSearchParams = {}
+  initialSearchParams = {},
+  devFixtures
 }: {
   initialService: string;
   initialSearchParams?: Record<string, string | undefined>;
+  devFixtures?: {
+    sampleCustomerBoard: Board;
+    sampleTechnicianBoard: Board;
+    sampleAdminBoard: Board;
+  };
 }) {
   const [board, setBoard] = useState<Board | null>(null);
   const [login, setLogin] = useState(false);
@@ -96,10 +96,10 @@ export default function Workspace({
 
   // Determine active board safely - NEVER use fixtures in production builds
   let activeBoard: Board | null = board;
-  if (IS_DEV && isDevMode) {
-    if (previewRole === "CUSTOMER") activeBoard = sampleCustomerBoard;
-    else if (previewRole === "TECHNICIAN") activeBoard = sampleTechnicianBoard;
-    else if (previewRole === "ADMIN") activeBoard = sampleAdminBoard;
+  if (IS_DEV && isDevMode && devFixtures) {
+    if (previewRole === "CUSTOMER") activeBoard = devFixtures.sampleCustomerBoard;
+    else if (previewRole === "TECHNICIAN") activeBoard = devFixtures.sampleTechnicianBoard;
+    else if (previewRole === "ADMIN") activeBoard = devFixtures.sampleAdminBoard;
   }
 
   const handleSelectService = (srv: string) => {
@@ -119,6 +119,10 @@ export default function Workspace({
   const sequence = useRef(0);
 
   const load = useCallback(async (signal?: AbortSignal) => {
+    // In dev fixture preview mode, do not poll non-existent live backend
+    if (IS_DEV && isDevMode && previewRole !== "LIVE") {
+      return;
+    }
     const version = ++sequence.current;
     try {
       const res = await fetch(api + "/dashboard", { cache: "no-store", signal });
@@ -143,7 +147,7 @@ export default function Workspace({
         }
       }
     }
-  }, [previewRole, board]);
+  }, [previewRole, board, isDevMode]);
 
   useEffect(() => {
     const ac = new AbortController();

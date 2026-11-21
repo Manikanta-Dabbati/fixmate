@@ -45,6 +45,8 @@ export type Job = {
   payment_ref?: string | null;
   paid_at?: string | null;
   expires?: string | null;
+  payment_status?: string | null;
+  company_handover_status?: "PENDING_HANDOVER" | "VERIFIED" | string | null;
 };
 
 export type SkillItem = {

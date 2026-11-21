@@ -24,6 +24,9 @@ export function CustomerQuoteReview({
 
   useEffect(() => {
     let active = true;
+    if (job.id.startsWith("fm-demo") || !apiPrefix || apiPrefix.includes("demo")) {
+      return;
+    }
     void (async () => {
       try {
         const res = await fetch(`${apiPrefix}/bookings/${job.id}/quotes`, { cache: "no-store" });

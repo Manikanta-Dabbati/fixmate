@@ -58,6 +58,16 @@ async function capture() {
     const brainPath = path.join(brainScreenshotsDir, shot.name);
 
     const page = await browser.newPage();
+    const runtimeErrors = [];
+    page.on("pageerror", err => {
+      runtimeErrors.push(`[PageError] ${err.message}`);
+    });
+    page.on("console", msg => {
+      if (msg.type() === "error") {
+        runtimeErrors.push(`[ConsoleError] ${msg.text()}`);
+      }
+    });
+
     await page.setViewport({
       width: shot.width,
       height: shot.height,
@@ -65,18 +75,26 @@ async function capture() {
     });
 
     try {
-      await page.goto(shot.url, { waitUntil: "domcontentloaded", timeout: 15000 });
+      await page.goto(shot.url, { waitUntil: "domcontentloaded", timeout: 30000 });
 
-      // Clean development overlays so screenshots represent pristine production aesthetics
-      await page.addStyleTag({
-        content: `
-          nextjs-portal { display: none !important; }
-          [data-nextjs-toast] { display: none !important; }
-        `
+      // Allow animations and render state to settle with NO CSS error suppression
+      await new Promise(r => setTimeout(r, 600));
+
+      // Verify no Next.js error badge / overlay exists
+      const hasErrorIndicator = await page.evaluate(() => {
+        const portal = document.querySelector("nextjs-portal");
+        if (portal && portal.shadowRoot) {
+          const errorBadge = portal.shadowRoot.querySelector(
+            '[data-next-badge][data-error="true"], [data-nextjs-dialog-overlay], [data-nextjs-collapsed-toast]'
+          );
+          return Boolean(errorBadge);
+        }
+        return false;
       });
 
-      // Allow animations and render state to settle
-      await new Promise(r => setTimeout(r, 600));
+      if (hasErrorIndicator || runtimeErrors.length > 0) {
+        console.error(`[ERROR] Next.js issue or runtime error on ${shot.name}:`, runtimeErrors);
+      }
 
       await page.screenshot({ path: targetPath, fullPage: false });
       fs.copyFileSync(targetPath, brainPath);
