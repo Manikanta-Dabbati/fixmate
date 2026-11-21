@@ -139,7 +139,7 @@ export const sampleTechnicianBoard: Board = {
       tyre: "Tubeless",
       has_photo: false,
       paid: false,
-      expires: new Date(Date.now() + 1000 * 95).toISOString()
+      expires: new Date(Date.now() + 1000 * 600).toISOString()
     },
     {
       id: "fm-puncture-9821",

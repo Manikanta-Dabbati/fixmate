@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ReconData } from "@/types";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 interface AdminReconciliationViewProps {
   csrf: string;
@@ -83,8 +84,38 @@ export function AdminReconciliationView({
 
   if (loading) {
     return (
-      <div style={{ padding: "30px", textAlign: "center", color: "var(--color-text-secondary)" }}>
-        Loading financial reconciliation ledger…
+      <div
+        style={{
+          background: "#ffffff",
+          border: "1px solid var(--color-border)",
+          borderRadius: "12px",
+          padding: "20px",
+          margin: "20px 0",
+          boxShadow: "0 2px 8px rgba(0,0,0,0.04)"
+        }}
+      >
+        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "20px" }}>
+          <div>
+            <Skeleton width="280px" height="22px" style={{ marginBottom: "6px" }} />
+            <Skeleton width="380px" height="14px" />
+          </div>
+          <Skeleton width="120px" height="34px" borderRadius="8px" />
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px", marginBottom: "20px" }}>
+          {[1, 2, 3, 4].map(i => (
+            <div key={i} style={{ padding: "14px", background: "var(--color-surface)", borderRadius: "8px", border: "1px solid var(--color-border)" }}>
+              <Skeleton width="90px" height="12px" style={{ marginBottom: "8px" }} />
+              <Skeleton width="110px" height="24px" />
+            </div>
+          ))}
+        </div>
+
+        <div style={{ display: "grid", gap: "10px" }}>
+          <Skeleton width="100%" height="40px" borderRadius="8px" />
+          <Skeleton width="100%" height="48px" borderRadius="8px" />
+          <Skeleton width="100%" height="48px" borderRadius="8px" />
+        </div>
       </div>
     );
   }

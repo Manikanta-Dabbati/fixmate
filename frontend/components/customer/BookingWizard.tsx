@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Button } from "../ui/Button";
+import { Skeleton } from "../ui/Skeleton";
 
 interface SlotOption {
   id: string;
@@ -547,8 +548,9 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
               {mode === "scheduled" && (
                 <div style={{ marginTop: "16px" }}>
                   {loadingSlots ? (
-                    <div style={{ padding: "10px", fontSize: "12px", color: "var(--slate-500)", fontStyle: "italic" }}>
-                      Checking technician slot openings in your area…
+                    <div style={{ padding: "8px 0", display: "grid", gap: "8px" }}>
+                      <Skeleton width="180px" height="14px" />
+                      <Skeleton width="100%" height="40px" borderRadius="8px" />
                     </div>
                   ) : (availableSlots.length > 0 || fetchedSlots.length > 0) ? (
                     <div className="form-group">

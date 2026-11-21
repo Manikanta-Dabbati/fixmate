@@ -107,6 +107,7 @@ export default function Home() {
                   fontWeight: 800,
                   lineHeight: "1.15",
                   letterSpacing: "-1px",
+                  color: "#ffffff",
                   margin: "0 0 16px"
                 }}
               >

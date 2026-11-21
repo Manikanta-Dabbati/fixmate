@@ -7,16 +7,18 @@ interface BadgeProps {
   children: React.ReactNode;
   icon?: React.ReactNode;
   className?: string;
+  style?: React.CSSProperties;
 }
 
 export const Badge: React.FC<BadgeProps> = ({
   variant = "neutral",
   children,
   icon,
-  className = ""
+  className = "",
+  style
 }) => {
   return (
-    <span className={`badge badge-${variant} ${className}`.trim()}>
+    <span className={`badge badge-${variant} ${className}`.trim()} style={style}>
       {icon && <span style={{ display: "inline-grid", placeItems: "center" }}>{icon}</span>}
       {children}
     </span>

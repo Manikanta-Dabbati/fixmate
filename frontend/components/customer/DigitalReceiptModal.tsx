@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { DigitalReceiptData } from "@/types";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 interface DigitalReceiptModalProps {
   jobId: string;
@@ -137,8 +138,32 @@ export function DigitalReceiptModal({
       maxWidth="620px"
     >
       {loading ? (
-        <div style={{ textAlign: "center", padding: "40px 0", color: "var(--color-text-secondary)" }}>
-          Generating digital service receipt…
+        <div style={{ padding: "16px 0", display: "grid", gap: "16px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div>
+              <Skeleton width="140px" height="24px" style={{ marginBottom: "6px" }} />
+              <Skeleton width="180px" height="12px" />
+            </div>
+            <Skeleton width="120px" height="28px" borderRadius="12px" />
+          </div>
+
+          <div style={{ background: "var(--color-surface)", padding: "14px", borderRadius: "8px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+            <Skeleton width="110px" height="14px" />
+            <Skeleton width="110px" height="14px" />
+            <Skeleton width="110px" height="14px" />
+            <Skeleton width="110px" height="14px" />
+          </div>
+
+          <div style={{ border: "1px solid var(--color-border)", borderRadius: "8px", padding: "12px", display: "grid", gap: "8px" }}>
+            <Skeleton width="100%" height="20px" />
+            <Skeleton width="100%" height="20px" />
+            <Skeleton width="100%" height="20px" />
+          </div>
+
+          <div style={{ background: "#F8FAFC", padding: "14px", borderRadius: "8px", display: "grid", gap: "8px" }}>
+            <Skeleton width="100%" height="16px" />
+            <Skeleton width="100%" height="20px" />
+          </div>
         </div>
       ) : !receipt ? (
         <div style={{ textAlign: "center", padding: "30px 0" }}>

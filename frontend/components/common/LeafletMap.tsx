@@ -228,13 +228,32 @@ export function LeafletMap({
             position: "absolute",
             inset: 0,
             display: "flex",
+            flexDirection: "column",
             alignItems: "center",
             justifyContent: "center",
-            color: "var(--color-text-secondary)",
+            gap: "10px",
+            background: "linear-gradient(135deg, #f8fafc 0%, #edf2f7 100%)",
+            color: "var(--color-primary-navy)",
             fontSize: "13px"
           }}
         >
-          Loading interactive map…
+          <div
+            style={{
+              width: "44px",
+              height: "44px",
+              borderRadius: "50%",
+              background: "rgba(20, 125, 131, 0.12)",
+              display: "grid",
+              placeItems: "center",
+              fontSize: "22px",
+              boxShadow: "0 0 12px rgba(20, 125, 131, 0.2)"
+            }}
+          >
+            🗺️
+          </div>
+          <span style={{ fontWeight: 600, color: "var(--color-primary-teal)" }}>
+            Calibrating Hyderabad dispatch map…
+          </span>
         </div>
       )}
       <div ref={mapContainerRef} style={{ width: "100%", height: "100%" }} />

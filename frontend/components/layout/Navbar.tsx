@@ -20,14 +20,15 @@ export function Navbar({ currentRole, userName, onSignOut, busy = false }: Navba
         position: "sticky",
         top: 0,
         zIndex: 50,
-        boxShadow: "0 2px 10px rgba(0,0,0,0.12)"
+        boxShadow: "0 4px 14px rgba(0,0,0,0.15)",
+        borderBottom: "1px solid rgba(255,255,255,0.12)"
       }}
     >
       <div
         style={{
           maxWidth: "1200px",
           margin: "0 auto",
-          padding: "12px 20px",
+          padding: "14px 20px",
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
@@ -35,31 +36,32 @@ export function Navbar({ currentRole, userName, onSignOut, busy = false }: Navba
         }}
       >
         {/* Brand & City */}
-        <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
           <Link
             href="/"
             style={{
               textDecoration: "none",
               color: "#ffffff",
-              fontSize: "22px",
+              fontSize: "23px",
               fontWeight: 800,
-              letterSpacing: "-0.5px",
+              letterSpacing: "-0.6px",
               display: "flex",
               alignItems: "center",
               gap: "2px"
             }}
           >
-            fixmate<span style={{ color: "var(--color-accent-amber)" }}>✳</span>
+            fixmate<span style={{ color: "var(--color-accent-amber)", fontSize: "24px", lineHeight: 1 }}>✳</span>
           </Link>
 
           <span
             style={{
-              display: "none",
-              color: "rgba(255,255,255,0.7)",
+              color: "rgba(255,255,255,0.85)",
               fontSize: "12px",
-              fontWeight: 500,
-              paddingLeft: "10px",
-              borderLeft: "1px solid rgba(255,255,255,0.2)"
+              fontWeight: 600,
+              padding: "3px 10px",
+              background: "rgba(255,255,255,0.08)",
+              border: "1px solid rgba(255,255,255,0.16)",
+              borderRadius: "20px"
             }}
             className="navbar-city-pill"
           >
@@ -68,18 +70,19 @@ export function Navbar({ currentRole, userName, onSignOut, busy = false }: Navba
         </div>
 
         {/* Navigation / Role / Profile */}
-        <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-          {currentRole && (
+        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+          {currentRole && currentRole !== "GUEST" && (
             <Badge
               variant={
                 currentRole === "TECHNICIAN"
                   ? "live"
                   : currentRole === "ADMIN"
                   ? "amber"
-                  : "neutral"
+                  : "verified"
               }
+              style={{ fontWeight: 700, fontSize: "11px", letterSpacing: "0.03em" }}
             >
-              {currentRole}
+              {currentRole === "TECHNICIAN" ? "🛵 TECHNICIAN" : currentRole === "ADMIN" ? "⚙️ OPERATIONS" : "👤 CUSTOMER"}
             </Badge>
           )}
 
@@ -87,8 +90,8 @@ export function Navbar({ currentRole, userName, onSignOut, busy = false }: Navba
             <span
               style={{
                 fontSize: "13px",
-                color: "rgba(255,255,255,0.9)",
-                display: "none"
+                fontWeight: 600,
+                color: "#ffffff"
               }}
               className="navbar-user-name"
             >
@@ -102,10 +105,13 @@ export function Navbar({ currentRole, userName, onSignOut, busy = false }: Navba
               color: "#ffffff",
               textDecoration: "none",
               fontSize: "13px",
-              fontWeight: 500,
-              padding: "6px 12px",
-              borderRadius: "6px",
-              background: "rgba(255,255,255,0.1)"
+              fontWeight: 600,
+              padding: "7px 14px",
+              borderRadius: "8px",
+              background: "rgba(255,255,255,0.14)",
+              border: "1px solid rgba(255,255,255,0.22)",
+              transition: "all 0.15s ease",
+              boxShadow: "0 1px 3px rgba(0,0,0,0.1)"
             }}
           >
             Workspace
@@ -117,7 +123,7 @@ export function Navbar({ currentRole, userName, onSignOut, busy = false }: Navba
               size="sm"
               disabled={busy}
               onClick={onSignOut}
-              style={{ color: "rgba(255,255,255,0.8)", fontSize: "12px" }}
+              style={{ color: "rgba(255,255,255,0.85)", fontSize: "12px", padding: "6px 10px" }}
             >
               Sign out
             </Button>

@@ -4,18 +4,18 @@
    ========================================================================== */
 
 /* Mobile Responsive Overrides */
-@media (max-width: 768px) {
-  .mobile-bottom-nav {
-    display: flex !important;
+@media (max-width: 639px) {
+  .navbar-city-pill {
+    display: none !important;
+  }
+  .navbar-user-name {
+    display: none !important;
   }
 }
 
-@media (min-width: 640px) {
-  .navbar-city-pill {
-    display: inline-block !important;
-  }
-  .navbar-user-name {
-    display: inline-block !important;
+@media (max-width: 768px) {
+  .mobile-bottom-nav {
+    display: flex !important;
   }
 }
 
@@ -942,4 +942,31 @@ h4, .h4 {
   padding: 12px 16px;
   color: var(--warning);
   font-size: 13px;
+}
+
+/* ==========================================================================
+   Skeleton Shimmer & Loading Placeholders
+   ========================================================================== */
+
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite linear;
+}
+
+/* Ensure no QA debug/dev overlays appear in screenshots */
+nextjs-portal,
+#nextjs-dev-overlay,
+[data-nextjs-toast],
+[data-nextjs-dialog-overlay] {
+  display: none !important;
 }

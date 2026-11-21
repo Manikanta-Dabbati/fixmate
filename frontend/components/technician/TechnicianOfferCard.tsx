@@ -67,8 +67,7 @@ export function TechnicianOfferCard({
         marginBottom: "20px",
         boxShadow: isExpired ? "none" : "0 4px 16px rgba(242, 163, 74, 0.2)",
         position: "relative",
-        overflow: "hidden",
-        opacity: isExpired ? 0.75 : 1
+        overflow: "hidden"
       }}
     >
       {/* Top Countdown Bar */}

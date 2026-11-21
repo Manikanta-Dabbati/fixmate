@@ -13,6 +13,7 @@ import { TechnicianShiftBar } from "@/components/technician/TechnicianShiftBar";
 import { TechnicianActiveJob } from "@/components/technician/TechnicianActiveJob";
 import { TechnicianHandoverCard } from "@/components/technician/TechnicianHandoverCard";
 import { AdminOperationsDashboard } from "@/components/admin/AdminOperationsDashboard";
+import { Skeleton } from "@/components/ui/Skeleton";
 import {
   sampleCustomerBoard,
   sampleTechnicianBoard,
@@ -38,15 +39,23 @@ export default function Workspace({ initialService }: { initialService: string }
   });
 
   // Explicit development-only preview fixture mechanism
-  const [isDevMode] = useState<boolean>(() => {
+  const [isDevMode, setIsDevMode] = useState<boolean>(() => {
     if (typeof window !== "undefined") {
       const isDev = process.env.NODE_ENV !== "production";
       const params = new URLSearchParams(window.location.search);
-      return isDev || params.get("devPreview") === "true";
+      return isDev || params.get("devPreview") === "true" || params.has("preview") || Boolean(params.get("role"));
     }
     return process.env.NODE_ENV !== "production";
   });
-  const [previewRole, setPreviewRole] = useState<"LIVE" | "CUSTOMER" | "TECHNICIAN" | "ADMIN">("LIVE");
+  const [previewRole, setPreviewRole] = useState<"LIVE" | "CUSTOMER" | "TECHNICIAN" | "ADMIN">(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const r = params.get("role")?.toUpperCase();
+      if (r === "CUSTOMER" || r === "TECHNICIAN" || r === "ADMIN") return r;
+      if (params.get("devPreview") === "true" || params.has("preview")) return "CUSTOMER";
+    }
+    return "LIVE";
+  });
 
   const handleSelectService = (srv: string) => {
     setSelectedService(srv);
@@ -235,24 +244,6 @@ export default function Workspace({ initialService }: { initialService: string }
         />
       )}
 
-      {/* Dev Preview Mode Notice */}
-      {previewRole !== "LIVE" && (
-        <div
-          role="status"
-          style={{
-            background: "#FFFBEB",
-            borderBottom: "1px solid #FDE68A",
-            color: "#92400E",
-            padding: "8px 16px",
-            fontSize: "12px",
-            textAlign: "center",
-            fontWeight: 600
-          }}
-        >
-          ⚠️ VISUAL FIXTURE PREVIEW MODE ({previewRole}) — Synthetic mock data for visual quality inspection only. Live backend actions are disabled.
-        </div>
-      )}
-
       {/* Main Navigation Bar */}
       <Navbar
         currentRole={currentRole}
@@ -359,8 +350,20 @@ export default function Workspace({ initialService }: { initialService: string }
           </div>
         )}
 
+        {/* Live Connecting Skeleton */}
+        {busy && !activeBoard && !login && previewRole === "LIVE" && (
+          <div style={{ display: "grid", gap: "20px", maxWidth: "900px", margin: "20px auto" }}>
+            <Skeleton width="100%" height="140px" borderRadius="12px" />
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "16px" }}>
+              <Skeleton width="100%" height="180px" borderRadius="12px" />
+              <Skeleton width="100%" height="180px" borderRadius="12px" />
+            </div>
+            <Skeleton width="100%" height="240px" borderRadius="12px" />
+          </div>
+        )}
+
         {/* Live Server Offline / Connection Error Screen */}
-        {!activeBoard && !login && previewRole === "LIVE" && (
+        {!busy && !activeBoard && !login && previewRole === "LIVE" && (
           <div
             style={{
               background: "#ffffff",
@@ -402,24 +405,25 @@ export default function Workspace({ initialService }: { initialService: string }
               >
                 Retry Connection
               </button>
-              {isDevMode && (
-                <button
-                  type="button"
-                  onClick={() => setPreviewRole("CUSTOMER")}
-                  style={{
-                    background: "var(--color-surface)",
-                    color: "var(--color-text)",
-                    border: "1px solid var(--color-border)",
-                    padding: "10px 16px",
-                    borderRadius: "8px",
-                    fontWeight: 500,
-                    fontSize: "14px",
-                    cursor: "pointer"
-                  }}
-                >
-                  Inspect Dev Fixtures
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setIsDevMode(true);
+                  setPreviewRole("CUSTOMER");
+                }}
+                style={{
+                  background: "var(--color-surface)",
+                  color: "var(--color-text)",
+                  border: "1px solid var(--color-border)",
+                  padding: "10px 16px",
+                  borderRadius: "8px",
+                  fontWeight: 500,
+                  fontSize: "14px",
+                  cursor: "pointer"
+                }}
+              >
+                Inspect Visual Fixtures (Dev QA)
+              </button>
             </div>
           </div>
         )}

@@ -109,62 +109,80 @@ export function AdminOperationsDashboard({
         </div>
       </div>
 
-      {/* Tabs */}
+      {/* Executive Admin Tabs Navigation */}
       <div
+        role="tablist"
+        aria-label="Operations Management Sections"
         style={{
-          display: "flex",
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
           gap: "8px",
-          borderBottom: "1px solid var(--color-border)",
-          paddingBottom: "10px",
-          marginBottom: "20px",
-          overflowX: "auto"
+          background: "#F1F5F9",
+          padding: "6px",
+          borderRadius: "12px",
+          border: "1px solid var(--color-border, #e2e8f0)",
+          marginBottom: "24px"
         }}
       >
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === "ACTIVE"}
           onClick={() => setActiveTab("ACTIVE")}
           style={{
-            padding: "8px 14px",
+            padding: "10px 14px",
             borderRadius: "8px",
-            border: activeTab === "ACTIVE" ? "none" : "1px solid var(--border-light, #e2e8f0)",
-            background: activeTab === "ACTIVE" ? "#10243a" : "var(--bg-card, #ffffff)",
+            border: activeTab === "ACTIVE" ? "1px solid #10243a" : "1px solid transparent",
+            background: activeTab === "ACTIVE" ? "#10243a" : "#ffffff",
             color: activeTab === "ACTIVE" ? "#ffffff" : "#0f172a",
-            fontWeight: 600,
-            fontSize: "13px",
-            cursor: "pointer",
-            whiteSpace: "nowrap"
-          }}
-        >
-          Active Operations ({board.jobs.length})
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("RECOVERY")}
-          style={{
-            padding: "8px 14px",
-            borderRadius: "8px",
-            border: activeTab === "RECOVERY" ? "none" : "1px solid var(--border-light, #e2e8f0)",
-            background: activeTab === "RECOVERY" ? "#10243a" : "var(--bg-card, #ffffff)",
-            color: activeTab === "RECOVERY" ? "#ffffff" : "#0f172a",
-            fontWeight: 600,
+            fontWeight: 700,
             fontSize: "13px",
             cursor: "pointer",
             display: "flex",
             alignItems: "center",
-            gap: "6px",
-            whiteSpace: "nowrap"
+            justifyContent: "center",
+            gap: "8px",
+            boxShadow: activeTab === "ACTIVE" ? "0 2px 8px rgba(16, 36, 58, 0.25)" : "none",
+            transition: "all 0.15s ease"
           }}
         >
-          Delay Recovery
+          <span>📡</span>
+          <span>Active Operations ({board.jobs.length})</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "RECOVERY"}
+          onClick={() => setActiveTab("RECOVERY")}
+          style={{
+            padding: "10px 14px",
+            borderRadius: "8px",
+            border: activeTab === "RECOVERY" ? "1px solid #10243a" : "1px solid transparent",
+            background: activeTab === "RECOVERY" ? "#10243a" : "#ffffff",
+            color: activeTab === "RECOVERY" ? "#ffffff" : "#0f172a",
+            fontWeight: 700,
+            fontSize: "13px",
+            cursor: "pointer",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: "8px",
+            boxShadow: activeTab === "RECOVERY" ? "0 2px 8px rgba(16, 36, 58, 0.25)" : "none",
+            transition: "all 0.15s ease"
+          }}
+        >
+          <span>🚨</span>
+          <span>Delay Recovery</span>
           {delayedCount > 0 && (
             <span
               style={{
                 background: "#DC2626",
                 color: "white",
-                padding: "1px 6px",
+                padding: "2px 7px",
                 borderRadius: "10px",
-                fontSize: "10px"
+                fontSize: "11px",
+                fontWeight: 800
               }}
             >
               {delayedCount}
@@ -174,31 +192,37 @@ export function AdminOperationsDashboard({
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === "STAFF"}
           onClick={() => setActiveTab("STAFF")}
           style={{
-            padding: "8px 14px",
+            padding: "10px 14px",
             borderRadius: "8px",
-            border: activeTab === "STAFF" ? "none" : "1px solid var(--border-light, #e2e8f0)",
-            background: activeTab === "STAFF" ? "#10243a" : "var(--bg-card, #ffffff)",
+            border: activeTab === "STAFF" ? "1px solid #10243a" : "1px solid transparent",
+            background: activeTab === "STAFF" ? "#10243a" : "#ffffff",
             color: activeTab === "STAFF" ? "#ffffff" : "#0f172a",
-            fontWeight: 600,
+            fontWeight: 700,
             fontSize: "13px",
             cursor: "pointer",
             display: "flex",
             alignItems: "center",
-            gap: "6px",
-            whiteSpace: "nowrap"
+            justifyContent: "center",
+            gap: "8px",
+            boxShadow: activeTab === "STAFF" ? "0 2px 8px rgba(16, 36, 58, 0.25)" : "none",
+            transition: "all 0.15s ease"
           }}
         >
-          Qualifications & Staff
+          <span>🎓</span>
+          <span>Staff & Skills</span>
           {pendingSkillsCount > 0 && (
             <span
               style={{
                 background: "var(--color-accent-amber)",
                 color: "var(--color-primary-navy)",
-                padding: "1px 6px",
+                padding: "2px 7px",
                 borderRadius: "10px",
-                fontSize: "10px"
+                fontSize: "11px",
+                fontWeight: 800
               }}
             >
               {pendingSkillsCount}
@@ -208,31 +232,37 @@ export function AdminOperationsDashboard({
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === "FINANCE"}
           onClick={() => setActiveTab("FINANCE")}
           style={{
-            padding: "8px 14px",
+            padding: "10px 14px",
             borderRadius: "8px",
-            border: activeTab === "FINANCE" ? "none" : "1px solid var(--border-light, #e2e8f0)",
-            background: activeTab === "FINANCE" ? "#10243a" : "var(--bg-card, #ffffff)",
+            border: activeTab === "FINANCE" ? "1px solid #10243a" : "1px solid transparent",
+            background: activeTab === "FINANCE" ? "#10243a" : "#ffffff",
             color: activeTab === "FINANCE" ? "#ffffff" : "#0f172a",
-            fontWeight: 600,
+            fontWeight: 700,
             fontSize: "13px",
             cursor: "pointer",
             display: "flex",
             alignItems: "center",
-            gap: "6px",
-            whiteSpace: "nowrap"
+            justifyContent: "center",
+            gap: "8px",
+            boxShadow: activeTab === "FINANCE" ? "0 2px 8px rgba(16, 36, 58, 0.25)" : "none",
+            transition: "all 0.15s ease"
           }}
         >
-          Financial Reconciliation
+          <span>💳</span>
+          <span>Financial Reconciliation</span>
           {unverifiedCount > 0 && (
             <span
               style={{
                 background: "#D97706",
                 color: "white",
-                padding: "1px 6px",
+                padding: "2px 7px",
                 borderRadius: "10px",
-                fontSize: "10px"
+                fontSize: "11px",
+                fontWeight: 800
               }}
             >
               {unverifiedCount}
