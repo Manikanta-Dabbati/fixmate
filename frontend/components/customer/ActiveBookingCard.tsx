@@ -27,6 +27,7 @@ interface ActiveBookingCardProps {
   onReload: () => Promise<void>;
   busy?: boolean;
   apiPrefix?: string;
+  initialReceiptOpen?: boolean;
 }
 
 export function ActiveBookingCard({
@@ -36,17 +37,28 @@ export function ActiveBookingCard({
   onAction,
   onReload,
   busy = false,
-  apiPrefix = "/api/v1/work"
+  apiPrefix = "/api/v1/work",
+  initialReceiptOpen = false
 }: ActiveBookingCardProps) {
   const [chatOpen, setChatOpen] = useState(false);
-  const [receiptOpen, setReceiptOpen] = useState<boolean>(() => {
-    if (typeof window !== "undefined") {
-      const sp = new URLSearchParams(window.location.search);
-      return sp.get("receipt") === "open";
+  const [receiptOverride, setReceiptOverride] = useState<boolean | null>(null);
+  const receiptOpen = receiptOverride !== null ? receiptOverride : Boolean(initialReceiptOpen);
+
+  const isSyntheticDemo = job.id.startsWith("fm-demo");
+  const [tracking, setTracking] = useState<TrackingData | null>(() => {
+    if (job.state === "ENROUTE" && isSyntheticDemo) {
+      return {
+        state: "ENROUTE",
+        trackingActive: true,
+        destination: { lat: 17.4504, lon: 78.3808 },
+        technicianLocation: { lat: 17.442, lon: 78.374, fresh: true, recordedAt: "2026-11-21T18:30:00Z" },
+        distanceKm: 1.2,
+        durationMinutes: 6,
+        technicianName: job.technician_name || "Ramesh Kumar"
+      };
     }
-    return false;
+    return null;
   });
-  const [tracking, setTracking] = useState<TrackingData | null>(null);
   const [trackError, setTrackError] = useState("");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -54,7 +66,7 @@ export function ActiveBookingCard({
 
   // Live GPS tracking polling when ENROUTE
   useEffect(() => {
-    if (job.state !== "ENROUTE") return;
+    if (job.state !== "ENROUTE" || isSyntheticDemo) return;
     let active = true;
     const fetchTracking = async () => {
       try {
@@ -75,7 +87,7 @@ export function ActiveBookingCard({
       active = false;
       clearInterval(interval);
     };
-  }, [job.id, job.state, apiPrefix]);
+  }, [job.id, job.state, apiPrefix, isSyntheticDemo]);
 
   async function handlePhotoUpload(e: React.FormEvent) {
     e.preventDefault();
@@ -485,7 +497,7 @@ export function ActiveBookingCard({
               <div style={{ fontSize: "12px", color: "#166534" }}>Method: {job.payment_method || "Recorded"}</div>
             </div>
           </div>
-          <Button variant="secondary" size="sm" onClick={() => setReceiptOpen(true)} icon={<Receipt size={14} />}>
+          <Button variant="secondary" size="sm" onClick={() => setReceiptOverride(true)} icon={<Receipt size={14} />}>
             View Digital Receipt
           </Button>
         </div>
@@ -510,7 +522,7 @@ export function ActiveBookingCard({
               ? "UPI Reference submitted (Awaiting operations bank verification)"
               : "Cash handed to technician (Customer balance is ₹0; technician handover pending)"}
           </div>
-          <Button variant="secondary" size="sm" onClick={() => setReceiptOpen(true)} icon={<Receipt size={14} />}>
+          <Button variant="secondary" size="sm" onClick={() => setReceiptOverride(true)} icon={<Receipt size={14} />}>
             View Provisional Receipt
           </Button>
         </div>
@@ -583,7 +595,7 @@ export function ActiveBookingCard({
       <DigitalReceiptModal
         jobId={job.id}
         isOpen={receiptOpen}
-        onClose={() => setReceiptOpen(false)}
+        onClose={() => setReceiptOverride(false)}
         apiPrefix={apiPrefix}
       />
     </article>

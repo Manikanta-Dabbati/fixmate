@@ -29,17 +29,9 @@ export function AdminOperationsDashboard({
   busy = false,
   initialTab
 }: AdminOperationsDashboardProps) {
-  const [activeTab, setActiveTab] = useState<"ACTIVE" | "RECOVERY" | "STAFF" | "FINANCE">(() => {
-    if (initialTab) return initialTab;
-    if (typeof window !== "undefined") {
-      const sp = new URLSearchParams(window.location.search);
-      const tabParam = sp.get("tab")?.toUpperCase();
-      if (tabParam === "RECOVERY" || tabParam === "STAFF" || tabParam === "FINANCE" || tabParam === "ACTIVE") {
-        return tabParam as "ACTIVE" | "RECOVERY" | "STAFF" | "FINANCE";
-      }
-    }
-    return "ACTIVE";
-  });
+  const [tabState, setTabState] = useState<"ACTIVE" | "RECOVERY" | "STAFF" | "FINANCE" | null>(null);
+  const activeTab = tabState ?? initialTab ?? "ACTIVE";
+  const setActiveTab = (t: "ACTIVE" | "RECOVERY" | "STAFF" | "FINANCE") => setTabState(t);
   const [serviceFilter, setServiceFilter] = useState<string>("ALL");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
 
@@ -353,8 +345,8 @@ export function AdminOperationsDashboard({
                     boxShadow: "var(--shadow-xs)"
                   }}
                 >
-                  <div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "4px" }}>
+                  <div style={{ minWidth: 0, maxWidth: "100%" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "4px" }}>
                       <strong style={{ fontSize: "15px", color: "var(--ink-900)" }}>
                         {job.service}
                       </strong>

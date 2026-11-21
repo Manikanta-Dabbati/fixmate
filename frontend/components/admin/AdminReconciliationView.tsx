@@ -73,12 +73,18 @@ export function AdminReconciliationView({
   csrf,
   apiPrefix = "/api/v1/work"
 }: AdminReconciliationViewProps) {
-  const [data, setData] = useState<ReconData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const isDemo =
+    csrf === "demo-csrf" ||
+    csrf === "sample-csrf-token" ||
+    csrf.includes("sample") ||
+    csrf.includes("demo");
+  const [data, setData] = useState<ReconData | null>(isDemo ? fallbackReconData : null);
+  const [loading, setLoading] = useState(!isDemo);
   const [verifyingId, setVerifyingId] = useState<number | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
+    if (isDemo) return;
     let active = true;
     const fetchRecon = async () => {
       try {
@@ -101,9 +107,33 @@ export function AdminReconciliationView({
     return () => {
       active = false;
     };
-  }, [refreshKey, apiPrefix]);
+  }, [refreshKey, apiPrefix, isDemo]);
 
   async function verifyPayment(paymentId: number) {
+    if (isDemo) {
+      setVerifyingId(paymentId);
+      setTimeout(() => {
+        setData(prev => {
+          if (!prev) return prev;
+          const target = prev.payments.find(p => p.id === paymentId);
+          const deduction = target?.method === "UPI" ? target.amount : 0;
+          return {
+            ...prev,
+            summary: {
+              ...prev.summary,
+              pendingUpiVerification: Math.max(0, prev.summary.pendingUpiVerification - deduction)
+            },
+            payments: prev.payments.map(p =>
+              p.id === paymentId
+                ? { ...p, status: "VERIFIED", notes: "Verified in operations console" }
+                : p
+            )
+          };
+        });
+        setVerifyingId(null);
+      }, 250);
+      return;
+    }
     setVerifyingId(paymentId);
     try {
       const res = await fetch(`${apiPrefix}/admin/payments/${paymentId}/verify`, {
@@ -127,6 +157,28 @@ export function AdminReconciliationView({
         "Reason for rejecting payment:",
         "Payment reference not reflected in company bank statement"
       ) || "Rejected by operations";
+    if (isDemo) {
+      setVerifyingId(paymentId);
+      setTimeout(() => {
+        setData(prev => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            summary: {
+              ...prev.summary,
+              rejectedPaymentsCount: prev.summary.rejectedPaymentsCount + 1
+            },
+            payments: prev.payments.map(p =>
+              p.id === paymentId
+                ? { ...p, status: "REJECTED", notes: reason }
+                : p
+            )
+          };
+        });
+        setVerifyingId(null);
+      }, 250);
+      return;
+    }
     setVerifyingId(paymentId);
     try {
       const res = await fetch(`${apiPrefix}/admin/payments/${paymentId}/reject`, {

@@ -89,8 +89,8 @@ export default function Puncture() {
     <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "var(--bg-page)" }}>
       <Navbar currentRole="CUSTOMER" userName="Roadside Guest" />
 
-      <main style={{ flex: 1, padding: "clamp(24px, 4vw, 40px) 24px 80px", maxWidth: "800px", margin: "0 auto", width: "100%", boxSizing: "border-box" }}>
-        <div style={{ marginBottom: "24px" }}>
+      <main style={{ flex: 1, padding: "clamp(16px, 3.5vw, 40px) clamp(12px, 3vw, 24px) 80px", maxWidth: "800px", margin: "0 auto", width: "100%", boxSizing: "border-box" }}>
+        <div style={{ marginBottom: "20px" }}>
           <Link
             href="/"
             style={{
@@ -120,11 +120,11 @@ export default function Puncture() {
             >
               <Zap size={20} />
             </div>
-            <h1 style={{ margin: 0, fontSize: "24px", fontWeight: 800, color: "var(--ink-900)" }}>
+            <h1 style={{ margin: 0, fontSize: "clamp(18px, 4vw, 24px)", fontWeight: 800, color: "var(--ink-900)" }}>
               Emergency Puncture Assistance
             </h1>
           </div>
-          <p style={{ margin: 0, fontSize: "14px", color: "var(--ink-600)" }}>
+          <p style={{ margin: 0, fontSize: "13.5px", color: "var(--ink-600)" }}>
             Instant on-location dispatch for two, three, and four-wheeler tyres across Hyderabad.
           </p>
         </div>
@@ -136,11 +136,11 @@ export default function Puncture() {
               void submit();
             }}
             className="card"
-            style={{ padding: "28px" }}
+            style={{ padding: "clamp(16px, 4vw, 28px)" }}
           >
             <div className="form-group">
               <label className="form-label">Vehicle Type</label>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "10px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "8px" }}>
                 {[
                   { w: 2, label: "2-Wheeler", icon: Bike },
                   { w: 3, label: "3-Wheeler", icon: Truck },
@@ -154,21 +154,21 @@ export default function Puncture() {
                       type="button"
                       onClick={() => setWheels(v.w)}
                       style={{
-                        padding: "12px",
+                        padding: "10px 4px",
                         borderRadius: "var(--radius-md)",
                         border: isSel ? "2px solid var(--brand-blue)" : "1px solid var(--border-subtle)",
                         background: isSel ? "var(--brand-blue-subtle)" : "#FFFFFF",
                         color: isSel ? "var(--brand-blue)" : "var(--ink-700)",
                         fontWeight: 600,
-                        fontSize: "13px",
+                        fontSize: "12px",
                         display: "flex",
                         flexDirection: "column",
                         alignItems: "center",
-                        gap: "6px",
+                        gap: "4px",
                         cursor: "pointer"
                       }}
                     >
-                      <Icon size={22} />
+                      <Icon size={20} />
                       <span>{v.label}</span>
                     </button>
                   );

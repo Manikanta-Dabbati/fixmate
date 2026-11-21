@@ -737,7 +737,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
                       <span>Immediate Dispatch</span>
                     </div>
                     <small style={{ color: "var(--ink-600)", fontSize: "12px", display: "block" }}>
-                      Dispatch the next available certified specialist today
+                      Dispatch the next available verified field specialist today
                     </small>
                   </button>
 

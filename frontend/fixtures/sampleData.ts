@@ -61,7 +61,7 @@ export const sampleCustomerBoard: Board = {
       lon: 78.4312,
       technician_name: "Suresh Varma",
       quote: 850,
-      quote_note: "Capacitor replacement and comprehensive coil pressure testing. 90-day warranty.",
+      quote_note: "Capacitor replacement and comprehensive coil pressure testing.",
       rating: null,
       preferred: new Date(Date.now() + 1000 * 60 * 60 * 24).toISOString(),
       price: null,

@@ -20,6 +20,7 @@ export function PaymentPanel({
   onPaymentSuccess,
   apiPrefix = "/api/v1/work"
 }: PaymentPanelProps) {
+  const isSyntheticDemo = job.id.startsWith("fm-demo");
   const [method, setMethod] = useState<"CASH" | "COMPANY_UPI">("COMPANY_UPI");
   const [upiIntent, setUpiIntent] = useState<{
     enabled?: boolean;
@@ -29,7 +30,15 @@ export function PaymentPanel({
     amount?: number;
     upiUri?: string;
     message?: string;
-  } | null>(null);
+  } | null>(() => {
+    if (isSyntheticDemo) {
+      return {
+        enabled: false,
+        message: "Direct company UPI gateway is undergoing founder verification. Please settle via physical cash handover."
+      };
+    }
+    return null;
+  });
   const [utr, setUtr] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -41,6 +50,7 @@ export function PaymentPanel({
     0;
 
   useEffect(() => {
+    if (isSyntheticDemo) return;
     let active = true;
     void (async () => {
       try {
@@ -58,7 +68,7 @@ export function PaymentPanel({
     return () => {
       active = false;
     };
-  }, [job.id, apiPrefix]);
+  }, [job.id, apiPrefix, isSyntheticDemo]);
 
   async function handlePayment(selectedMethod: "CASH" | "COMPANY_UPI") {
     setBusy(true);
@@ -273,7 +283,7 @@ export function PaymentPanel({
           >
             <CheckCircle2 size={16} style={{ color: "var(--brand-blue)", flexShrink: 0, marginTop: "2px" }} />
             <div>
-              <strong>Instant Customer Obligation Settlement:</strong> Handing ₹{amountDue} in physical cash to your verified technician immediately marks your balance as <strong>₹0 (Settled)</strong> and issues an official digital receipt.
+              <strong>Instant Customer Obligation Settlement:</strong> Handing ₹{amountDue} in physical cash to your technician immediately discharges your customer balance to <strong>₹0 (Settled in Full)</strong>. The specialist holds the cash as an internal company liability pending shift-end deposit to Fixmate accounts.
             </div>
           </div>
 
@@ -284,7 +294,7 @@ export function PaymentPanel({
             loading={busy}
             onClick={() => handlePayment("CASH")}
           >
-            {role === "TECHNICIAN" ? `Confirm Cash Collection (₹${amountDue})` : `Handed ₹${amountDue} Cash to Specialist`}
+            {role === "TECHNICIAN" ? `Confirm Cash Collection from Customer (Cust. Balance ₹0)` : `Handed ₹${amountDue} Cash (Discharge Customer Balance to ₹0)`}
           </Button>
         </div>
       )}

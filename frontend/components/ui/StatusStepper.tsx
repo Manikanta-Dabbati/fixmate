@@ -69,21 +69,27 @@ export const StatusStepper: React.FC<{ state?: string; currentState?: string }> 
   const currentIndex = getStepIndex(state);
 
   return (
-    <div className="stepper" aria-label="Booking progress">
-      {STEPS.map((step, idx) => {
-        const isCompleted = idx < currentIndex;
-        const isActive = idx === currentIndex;
-        const stepClass = isCompleted ? "completed" : isActive ? "active" : "";
+    <div style={{ width: "100%" }}>
+      <div className="stepper" aria-label="Booking progress">
+        {STEPS.map((step, idx) => {
+          const isCompleted = idx < currentIndex;
+          const isActive = idx === currentIndex;
+          const stepClass = isCompleted ? "completed" : isActive ? "active" : "";
 
-        return (
-          <div key={step.key} className={`stepper-step ${stepClass}`}>
-            <div className="step-circle">
-              {isCompleted ? "✓" : idx + 1}
+          return (
+            <div key={step.key} className={`stepper-step ${stepClass}`}>
+              <div className="step-circle">
+                {isCompleted ? "✓" : idx + 1}
+              </div>
+              <span className="step-label">{step.label}</span>
             </div>
-            <span className="step-label">{step.label}</span>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
+      <div className="stepper-mobile-current">
+        <span>Step {currentIndex + 1} of {STEPS.length}</span>
+        <strong>{STEPS[currentIndex]?.label || state}</strong>
+      </div>
     </div>
   );
 };

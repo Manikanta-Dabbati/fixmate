@@ -33,7 +33,7 @@ export const SERVICES: ServiceDefinition[] = [
     tag: "Home Visit",
     icon: Wind,
     description: "Split & window AC servicing, refrigerant refill, cooling diagnostics, and compressor repair.",
-    pricingNote: "Certified technicians · Diagnostic fee waived on repair"
+    pricingNote: "Verified technicians · Diagnostic fee waived on repair"
   },
   {
     name: "TV repair",

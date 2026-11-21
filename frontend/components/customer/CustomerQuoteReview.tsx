@@ -197,7 +197,7 @@ export function CustomerQuoteReview({
       >
         <ShieldCheck size={18} style={{ color: "#4D7C0F", flexShrink: 0, marginTop: "2px" }} />
         <div>
-          <strong>Transparent Pricing Guarantee:</strong>{" "}
+          <strong>Transparent Pricing Policy:</strong>{" "}
           {inspectionFee > 0 ? (
             <>
               Approving this quotation waives your <strong>₹{inspectionFee}</strong> diagnostic fee entirely. Only the ₹{job.quote} quotation amount is payable upon completion. If you decline, only the ₹{inspectionFee} diagnostic fee applies.

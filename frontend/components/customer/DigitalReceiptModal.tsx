@@ -21,7 +21,7 @@ export const syntheticDemoReceipt: DigitalReceiptData = {
   bookingId: "fm-demo-7821",
   date: "2026-11-21T18:45:00Z",
   customerName: "Arjun Reddy",
-  technicianName: "Ramesh Kumar (Certified Specialist)",
+  technicianName: "Ramesh Kumar (Assigned Field Technician)",
   service: "Puncture assistance",
   address: "Cyber Towers Junction, Hitec City, Hyderabad 500081",
   items: [

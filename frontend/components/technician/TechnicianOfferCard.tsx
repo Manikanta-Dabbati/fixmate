@@ -65,7 +65,7 @@ export function TechnicianOfferCard({
         background: "#FFFFFF",
         border: isExpired ? "2px solid var(--border-subtle)" : "2px solid var(--brand-blue)",
         borderRadius: "var(--radius-xl)",
-        padding: "24px",
+        padding: "clamp(16px, 3.5vw, 24px)",
         marginBottom: "24px",
         boxShadow: isExpired ? "none" : "var(--shadow-xl)",
         position: "relative",
@@ -138,6 +138,7 @@ export function TechnicianOfferCard({
 
         {/* Big Countdown Timer */}
         <div
+          suppressHydrationWarning
           style={{
             background: isExpired ? "var(--ink-100)" : isUrgent ? "var(--status-danger-bg)" : "var(--brand-blue-subtle)",
             border: isExpired
@@ -151,6 +152,7 @@ export function TechnicianOfferCard({
           }}
         >
           <div
+            suppressHydrationWarning
             style={{
               fontSize: "11px",
               fontWeight: 700,
@@ -161,6 +163,7 @@ export function TechnicianOfferCard({
             {isExpired ? "Offer Expired" : "Acceptance Window"}
           </div>
           <div
+            suppressHydrationWarning
             style={{
               fontSize: "24px",
               fontFamily: "var(--font-mono)",
@@ -230,7 +233,7 @@ export function TechnicianOfferCard({
       )}
 
       {/* Accept & Decline Buttons */}
-      <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
+      <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", width: "100%" }}>
         <Button
           variant="primary"
           size="lg"
@@ -238,7 +241,7 @@ export function TechnicianOfferCard({
           loading={busy}
           onClick={onAccept}
           icon={<Check size={18} />}
-          style={{ flex: 2, minWidth: "180px" }}
+          style={{ flex: "1 1 180px", width: "100%" }}
         >
           Accept Dispatch Offer
         </Button>
@@ -249,7 +252,7 @@ export function TechnicianOfferCard({
           disabled={busy}
           onClick={onDecline}
           icon={<X size={18} />}
-          style={{ flex: 1, minWidth: "120px", color: "var(--status-danger)", borderColor: "var(--status-danger-border)" }}
+          style={{ flex: "1 1 110px", color: "var(--status-danger)", borderColor: "var(--status-danger-border)" }}
         >
           Decline
         </Button>

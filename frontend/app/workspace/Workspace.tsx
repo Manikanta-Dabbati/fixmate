@@ -27,22 +27,39 @@ import {
   Clock
 } from "lucide-react";
 
+import {
+  sampleCustomerBoard,
+  sampleTechnicianBoard,
+  sampleAdminBoard
+} from "@/fixtures/sampleData";
+
 const IS_DEV = process.env.NODE_ENV !== "production";
 const api = "/api/v1/work";
 
-export default function Workspace({ initialService }: { initialService: string }) {
+export default function Workspace({
+  initialService,
+  initialSearchParams = {}
+}: {
+  initialService: string;
+  initialSearchParams?: Record<string, string | undefined>;
+}) {
   const [board, setBoard] = useState<Board | null>(null);
   const [login, setLogin] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const getParam = (key: string): string | undefined => {
+    if (initialSearchParams[key] !== undefined) return initialSearchParams[key];
+    if (typeof window !== "undefined") {
+      return new URLSearchParams(window.location.search).get(key) ?? undefined;
+    }
+    return undefined;
+  };
+
   // Selected service state with URL synchronization
   const [selectedService, setSelectedService] = useState<string>(() => {
-    if (typeof window !== "undefined") {
-      const sp = new URLSearchParams(window.location.search);
-      const svcParam = sp.get("service");
-      if (svcParam) return svcParam;
-    }
+    const svcParam = getParam("service");
+    if (svcParam) return svcParam;
     return initialService || "Puncture assistance";
   });
 
@@ -51,29 +68,19 @@ export default function Workspace({ initialService }: { initialService: string }
   // query parameters are ignored, and previewRole is locked to 'LIVE'.
   const [isDevMode, setIsDevMode] = useState<boolean>(() => {
     if (!IS_DEV) return false;
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      return params.get("devPreview") === "true" || params.has("preview") || Boolean(params.get("role"));
-    }
-    return false;
+    return getParam("devPreview") === "true" || getParam("preview") !== undefined || Boolean(getParam("role"));
   });
 
   const [previewRole, setPreviewRole] = useState<"LIVE" | "CUSTOMER" | "TECHNICIAN" | "ADMIN">(() => {
     if (!IS_DEV) return "LIVE";
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      const r = params.get("role")?.toUpperCase();
-      if (r === "CUSTOMER" || r === "TECHNICIAN" || r === "ADMIN") return r;
-      if (params.get("devPreview") === "true" || params.has("preview")) return "CUSTOMER";
-    }
+    const r = getParam("role")?.toUpperCase();
+    if (r === "CUSTOMER" || r === "TECHNICIAN" || r === "ADMIN") return r;
+    if (getParam("devPreview") === "true" || getParam("preview") !== undefined) return "CUSTOMER";
     return "LIVE";
   });
 
   const [viewParam] = useState<string | null>(() => {
-    if (typeof window !== "undefined") {
-      return new URLSearchParams(window.location.search).get("view");
-    }
-    return null;
+    return getParam("view") || null;
   });
 
   // Safe state mutators that are strictly no-ops in production
@@ -87,26 +94,13 @@ export default function Workspace({ initialService }: { initialService: string }
     setPreviewRole(role);
   }, []);
 
-  // Dynamically load sample fixture data only in development when devMode is active
-  const [devFixtures, setDevFixtures] = useState<{
-    sampleCustomerBoard: Board;
-    sampleTechnicianBoard: Board;
-    sampleAdminBoard: Board;
-  } | null>(null);
-
-  useEffect(() => {
-    if (IS_DEV && isDevMode) {
-      import("@/fixtures/sampleData")
-        .then(mod => {
-          setDevFixtures({
-            sampleCustomerBoard: mod.sampleCustomerBoard,
-            sampleTechnicianBoard: mod.sampleTechnicianBoard,
-            sampleAdminBoard: mod.sampleAdminBoard
-          });
-        })
-        .catch(() => {});
-    }
-  }, [isDevMode]);
+  // Determine active board safely - NEVER use fixtures in production builds
+  let activeBoard: Board | null = board;
+  if (IS_DEV && isDevMode) {
+    if (previewRole === "CUSTOMER") activeBoard = sampleCustomerBoard;
+    else if (previewRole === "TECHNICIAN") activeBoard = sampleTechnicianBoard;
+    else if (previewRole === "ADMIN") activeBoard = sampleAdminBoard;
+  }
 
   const handleSelectService = (srv: string) => {
     setSelectedService(srv);
@@ -276,13 +270,7 @@ export default function Workspace({ initialService }: { initialService: string }
   const act = (job: Job, action: string, extra: Record<string, unknown> = {}) =>
     send("/bookings/" + job.id, { action, ...extra });
 
-  // Determine active board safely - NEVER use fixtures in production builds
-  let activeBoard: Board | null = board;
-  if (IS_DEV && isDevMode && devFixtures) {
-    if (previewRole === "CUSTOMER") activeBoard = devFixtures.sampleCustomerBoard;
-    else if (previewRole === "TECHNICIAN") activeBoard = devFixtures.sampleTechnicianBoard;
-    else if (previewRole === "ADMIN") activeBoard = devFixtures.sampleAdminBoard;
-  }
+
 
   const currentRole = activeBoard?.user.role || (board ? board.user.role : "GUEST");
 
@@ -544,7 +532,7 @@ export default function Workspace({ initialService }: { initialService: string }
                         fontSize: "14px"
                       }}
                     >
-                      No active bookings in progress. Choose a service above to dispatch a certified technician!
+                      No active bookings in progress. Choose a service above to dispatch a verified local technician!
                     </div>
                   ) : (
                     activeBoard.jobs
@@ -653,6 +641,15 @@ export default function Workspace({ initialService }: { initialService: string }
               onAction={act}
               onSend={send}
               busy={busy}
+              initialTab={
+                getParam("tab")?.toUpperCase() === "RECOVERY"
+                  ? "RECOVERY"
+                  : getParam("tab")?.toUpperCase() === "STAFF"
+                  ? "STAFF"
+                  : getParam("tab")?.toUpperCase() === "FINANCE"
+                  ? "FINANCE"
+                  : "ACTIVE"
+              }
             />
           </div>
         )}

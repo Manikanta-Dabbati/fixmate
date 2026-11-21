@@ -19,7 +19,7 @@ export function Navbar({ currentRole, userName, onSignOut, busy = false }: Navba
     <header className="navbar-container">
       <div className="navbar-inner">
         {/* Brand & City Identification */}
-        <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
           <Link href="/" className="brand-logo" aria-label="Fixmate Home">
             <span>fixmate</span>
             <span className="brand-dot" />
@@ -32,27 +32,15 @@ export function Navbar({ currentRole, userName, onSignOut, busy = false }: Navba
         </div>
 
         {/* Action & Role Area */}
-        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+        <div className="navbar-actions">
           {isDev && (
             <Link
               href="/workspace?devPreview=true"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "5px",
-                fontSize: "12.5px",
-                fontWeight: 600,
-                color: "var(--ink-700)",
-                background: "var(--brand-lime-subtle)",
-                border: "1px solid var(--brand-lime)",
-                padding: "6px 12px",
-                borderRadius: "var(--radius-pill)",
-                transition: "all 0.15s ease"
-              }}
+              className="navbar-demo-pill"
               title="Open the interactive design preview and role testing harness"
             >
-              <Sparkles size={14} style={{ color: "#4D7C0F" }} />
-              <span style={{ color: "#365314" }}>Demo Mode</span>
+              <Sparkles size={13} style={{ color: "#4D7C0F" }} />
+              <span className="navbar-demo-text">Demo Mode</span>
             </Link>
           )}
 
@@ -67,11 +55,11 @@ export function Navbar({ currentRole, userName, onSignOut, busy = false }: Navba
               }
               icon={
                 currentRole === "TECHNICIAN" ? (
-                  <Wrench size={12} />
+                  <Wrench size={11} />
                 ) : currentRole === "ADMIN" ? (
-                  <ShieldCheck size={12} />
+                  <ShieldCheck size={11} />
                 ) : (
-                  <User size={12} />
+                  <User size={11} />
                 )
               }
             >
@@ -80,36 +68,18 @@ export function Navbar({ currentRole, userName, onSignOut, busy = false }: Navba
           )}
 
           {userName && (
-            <span
-              style={{
-                fontSize: "13.5px",
-                fontWeight: 600,
-                color: "var(--ink-800)"
-              }}
-              className="navbar-user-name"
-            >
+            <span className="navbar-user-name">
               {userName}
             </span>
           )}
 
           <Link
             href="/workspace"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "6px",
-              color: "var(--ink-900)",
-              fontSize: "13.5px",
-              fontWeight: 600,
-              padding: "8px 16px",
-              borderRadius: "var(--radius-sm)",
-              background: "var(--ink-100)",
-              border: "1px solid var(--border-subtle)",
-              transition: "background 0.15s ease"
-            }}
+            className="navbar-workspace-btn"
+            title="Open Workspace"
           >
             <Briefcase size={14} style={{ color: "var(--brand-blue)" }} />
-            <span>Workspace</span>
+            <span className="navbar-workspace-text">Workspace</span>
           </Link>
 
           {onSignOut && (
@@ -119,9 +89,10 @@ export function Navbar({ currentRole, userName, onSignOut, busy = false }: Navba
               disabled={busy}
               onClick={onSignOut}
               icon={<LogOut size={14} />}
-              style={{ fontSize: "13px", padding: "6px 10px" }}
+              style={{ fontSize: "12px", padding: "6px 8px" }}
+              aria-label="Sign out"
             >
-              Sign out
+              <span className="desktop-only">Sign out</span>
             </Button>
           )}
         </div>

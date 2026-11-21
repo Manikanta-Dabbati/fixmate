@@ -146,7 +146,7 @@ export function TechnicianShiftBar({ board, onSend, busy = false }: TechnicianSh
         </div>
 
         {/* Right: Actions */}
-        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+        <div className="tech-shift-actions">
           <Button
             variant="outline"
             size="sm"
@@ -262,7 +262,7 @@ export function TechnicianShiftBar({ board, onSend, busy = false }: TechnicianSh
         </div>
 
         <small style={{ color: "var(--ink-500)", fontWeight: 500 }}>
-          Certified Field Specialist · {board.user.name}
+          Field Service Partner · {board.user.name}
         </small>
       </div>
 
@@ -271,7 +271,7 @@ export function TechnicianShiftBar({ board, onSend, busy = false }: TechnicianSh
         isOpen={skillModalOpen}
         onClose={() => setSkillModalOpen(false)}
         title="Technician Qualifications & Endorsements"
-        subtitle="Manage your certified skills and request operations review"
+        subtitle="Manage your verified skills and request operations review"
       >
         <div>
           <h4 style={{ margin: "0 0 10px", fontSize: "14.5px", color: "var(--ink-900)" }}>Approved Endorsements</h4>

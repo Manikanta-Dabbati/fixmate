@@ -28,6 +28,11 @@ type LeafletGlobal = {
   marker: (latlng: [number, number], options?: unknown) => LeafletMarker;
   polyline: (latlngs: [number, number][], options?: unknown) => LeafletPolyline;
   latLngBounds: (points: [number, number][]) => unknown;
+  Icon?: {
+    Default?: {
+      imagePath?: string;
+    };
+  };
 };
 
 declare global {
@@ -60,12 +65,26 @@ export function LeafletMap({
   const destMarkerRef = useRef<LeafletMarker | null>(null);
   const techMarkerRef = useRef<LeafletMarker | null>(null);
   const polylineRef = useRef<LeafletPolyline | null>(null);
+  const invalidateTimerRef = useRef<NodeJS.Timeout | null>(null);
   const [leafletLoaded, setLeafletLoaded] = useState(
     () => typeof window !== "undefined" && Boolean(window.L)
   );
 
   useEffect(() => {
-    if (typeof window === "undefined" || window.L) return;
+    if (typeof window === "undefined") return;
+
+    if (window.L) {
+      if (window.L.Icon?.Default) {
+        window.L.Icon.Default.imagePath = "https://unpkg.com/leaflet@1.9.4/dist/images/";
+      }
+      if (!leafletLoaded) {
+        const timer = setTimeout(() => {
+          setLeafletLoaded(true);
+        }, 0);
+        return () => clearTimeout(timer);
+      }
+      return;
+    }
 
     if (!document.getElementById("leaflet-css")) {
       const link = document.createElement("link");
@@ -76,7 +95,12 @@ export function LeafletMap({
     }
 
     let script = document.getElementById("leaflet-js") as HTMLScriptElement;
-    const onLoad = () => setLeafletLoaded(true);
+    const onLoad = () => {
+      if (window.L?.Icon?.Default) {
+        window.L.Icon.Default.imagePath = "https://unpkg.com/leaflet@1.9.4/dist/images/";
+      }
+      setLeafletLoaded(true);
+    };
 
     if (!script) {
       script = document.createElement("script");
@@ -92,7 +116,7 @@ export function LeafletMap({
     return () => {
       script?.removeEventListener("load", onLoad);
     };
-  }, []);
+  }, [leafletLoaded]);
 
   useEffect(() => {
     if (!leafletLoaded || !mapContainerRef.current) return;
@@ -114,8 +138,15 @@ export function LeafletMap({
       }).addTo(map);
 
       mapInstanceRef.current = map;
-      setTimeout(() => {
-        map.invalidateSize();
+      if (invalidateTimerRef.current) clearTimeout(invalidateTimerRef.current);
+      invalidateTimerRef.current = setTimeout(() => {
+        if (mapInstanceRef.current) {
+          try {
+            mapInstanceRef.current.invalidateSize();
+          } catch {
+            // ignore
+          }
+        }
       }, 250);
     }
 
@@ -136,7 +167,11 @@ export function LeafletMap({
         .addTo(map)
         .bindPopup("<strong>Service Destination</strong><br/>Customer Location");
     } else {
-      destMarkerRef.current.setLatLng([customerLat, customerLon]);
+      try {
+        destMarkerRef.current.setLatLng([customerLat, customerLon]);
+      } catch {
+        // ignore
+      }
     }
 
     // Technician Marker (Electric Blue Vehicle Marker)
@@ -159,8 +194,12 @@ export function LeafletMap({
             }`
           );
       } else {
-        techMarkerRef.current.setLatLng([technicianLat, technicianLon]);
-        techMarkerRef.current.setIcon(techIcon);
+        try {
+          techMarkerRef.current.setLatLng([technicianLat, technicianLon]);
+          techMarkerRef.current.setIcon(techIcon);
+        } catch {
+          // ignore
+        }
       }
 
       if (!polylineRef.current) {
@@ -177,10 +216,14 @@ export function LeafletMap({
           }
         ).addTo(map);
       } else {
-        polylineRef.current.setLatLngs([
-          [technicianLat, technicianLon],
-          [customerLat, customerLon]
-        ]);
+        try {
+          polylineRef.current.setLatLngs([
+            [technicianLat, technicianLon],
+            [customerLat, customerLon]
+          ]);
+        } catch {
+          // ignore
+        }
       }
 
       try {
@@ -193,14 +236,26 @@ export function LeafletMap({
         // bounds fallback
       }
     } else {
-      map.setView([customerLat, customerLon], 14);
+      try {
+        map.setView([customerLat, customerLon], 14);
+      } catch {
+        // ignore
+      }
     }
   }, [leafletLoaded, customerLat, customerLon, technicianLat, technicianLon, technicianName, stale]);
 
   useEffect(() => {
     return () => {
+      if (invalidateTimerRef.current) {
+        clearTimeout(invalidateTimerRef.current);
+        invalidateTimerRef.current = null;
+      }
       if (mapInstanceRef.current) {
-        mapInstanceRef.current.remove();
+        try {
+          mapInstanceRef.current.remove();
+        } catch {
+          // ignore
+        }
         mapInstanceRef.current = null;
         destMarkerRef.current = null;
         techMarkerRef.current = null;
@@ -218,44 +273,11 @@ export function LeafletMap({
         height: "300px",
         borderRadius: "var(--radius-md)",
         overflow: "hidden",
-        background: "var(--bg-subtle)",
-        border: "1px solid var(--border-subtle)"
+        border: "1px solid var(--border-subtle)",
+        background: "#F3F4F6"
       }}
     >
-      {!leafletLoaded && (
-        <div
-          style={{
-            position: "absolute",
-            inset: 0,
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: "10px",
-            background: "var(--bg-subtle)",
-            color: "var(--ink-700)",
-            fontSize: "13.5px"
-          }}
-        >
-          <div
-            style={{
-              width: "44px",
-              height: "44px",
-              borderRadius: "50%",
-              background: "var(--brand-blue-subtle)",
-              color: "var(--brand-blue)",
-              display: "grid",
-              placeItems: "center"
-            }}
-          >
-            🗺️
-          </div>
-          <span style={{ fontWeight: 600, color: "var(--brand-blue)" }}>
-            Calibrating Hyderabad dispatch map…
-          </span>
-        </div>
-      )}
-      <div ref={mapContainerRef} style={{ width: "100%", height: "100%" }} />
+      <div ref={mapContainerRef} style={{ width: "100%", height: "100%", overflow: "hidden" }} />
     </div>
   );
 }

@@ -26,7 +26,7 @@ const services = [
     startingPrice: "₹150",
     icon: Zap,
     urgent: true,
-    highlightBadge: "Under 30 Min Target"
+    highlightBadge: "Priority Roadside Dispatch"
   },
   {
     id: "vehicle",
@@ -164,7 +164,7 @@ export default function Home() {
               </p>
 
               {/* Primary Call To Action */}
-              <div style={{ display: "flex", gap: "14px", flexWrap: "wrap", alignItems: "center" }}>
+              <div className="hero-cta-group" style={{ display: "flex", gap: "12px", flexWrap: "wrap", alignItems: "center" }}>
                 <Link
                   href="/workspace?service=Puncture+assistance"
                   className="btn btn-primary btn-lg"
@@ -247,7 +247,7 @@ export default function Home() {
                     <Wrench size={18} />
                   </div>
                   <div>
-                    <strong style={{ fontSize: "15px", color: "var(--ink-900)" }}>Service Guarantee</strong>
+                    <strong style={{ fontSize: "15px", color: "var(--ink-900)" }}>Service Commitment</strong>
                     <div style={{ fontSize: "12px", color: "var(--ink-500)" }}>Fixmate Operating Standards</div>
                   </div>
                 </div>
@@ -320,7 +320,7 @@ export default function Home() {
                   <div>
                     <strong style={{ color: "var(--ink-900)" }}>Automatic Fee Waiver</strong>
                     <div style={{ color: "var(--ink-600)", marginTop: "2px", lineHeight: "1.45" }}>
-                      Your diagnostic visit fee is 100% credited toward your final repair bill upon quote approval.
+                      Your diagnostic visit fee is fully credited toward your final repair bill upon quote approval.
                     </div>
                   </div>
                 </div>
@@ -352,7 +352,7 @@ export default function Home() {
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))",
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))",
               gap: "20px"
             }}
           >
@@ -500,7 +500,7 @@ export default function Home() {
             <div
               style={{
                 display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))",
+                gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 250px), 1fr))",
                 gap: "24px",
                 textAlign: "left"
               }}

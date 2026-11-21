@@ -27,7 +27,7 @@ export function ItemizedQuoteBuilder({
       totalPrice: 350
     }
   ]);
-  const [notes, setNotes] = useState("Estimated labor and replacement parts. 90-day Fixmate warranty.");
+  const [notes, setNotes] = useState("Estimated labor and replacement parts. Direct transparent pricing.");
   const [quoteHistory, setQuoteHistory] = useState<QuoteRecord[]>([]);
 
   useEffect(() => {
@@ -208,13 +208,13 @@ export function ItemizedQuoteBuilder({
       </div>
 
       <div className="form-group" style={{ marginBottom: "16px" }}>
-        <label className="form-label">Technician Notes & Warranty Information</label>
+        <label className="form-label">Technician Notes & Scope of Work</label>
         <textarea
           className="textarea"
           value={notes}
           onChange={e => setNotes(e.target.value)}
           rows={2}
-          placeholder="Scope, warranty period, or diagnostic notes…"
+          placeholder="Scope of work, diagnostic findings, or parts description…"
         />
       </div>
 

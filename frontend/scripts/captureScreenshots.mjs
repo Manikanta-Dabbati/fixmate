@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import puppeteer from "puppeteer-core";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -42,49 +42,63 @@ const shots = [
   { name: "30-puncture-fast-flow-mobile.png", url: "http://localhost:3000/puncture", width: 390, height: 844 }
 ];
 
-const force = process.argv.includes("--force");
-console.log(`Starting automated capture of visual QA screenshots (force: ${force})...`);
+async function capture() {
+  console.log(`Starting Puppeteer visual QA capture of all ${shots.length} scenarios...`);
 
-let successCount = 0;
-for (const shot of shots) {
-  const targetPath = path.join(visualReviewDir, shot.name);
-  const brainPath = path.join(brainScreenshotsDir, shot.name);
+  const browser = await puppeteer.launch({
+    executablePath: chromePath,
+    headless: true,
+    args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-gpu", "--hide-scrollbars"]
+  });
 
-  if (!force && fs.existsSync(targetPath) && fs.statSync(targetPath).size > 0) {
-    if (!fs.existsSync(brainPath)) {
+  let successCount = 0;
+
+  for (const shot of shots) {
+    const targetPath = path.join(visualReviewDir, shot.name);
+    const brainPath = path.join(brainScreenshotsDir, shot.name);
+
+    const page = await browser.newPage();
+    await page.setViewport({
+      width: shot.width,
+      height: shot.height,
+      deviceScaleFactor: 1
+    });
+
+    try {
+      await page.goto(shot.url, { waitUntil: "domcontentloaded", timeout: 15000 });
+
+      // Clean development overlays so screenshots represent pristine production aesthetics
+      await page.addStyleTag({
+        content: `
+          nextjs-portal { display: none !important; }
+          [data-nextjs-toast] { display: none !important; }
+        `
+      });
+
+      // Allow animations and render state to settle
+      await new Promise(r => setTimeout(r, 600));
+
+      await page.screenshot({ path: targetPath, fullPage: false });
       fs.copyFileSync(targetPath, brainPath);
-    }
-    console.log(`- Already captured: ${shot.name}`);
-    successCount++;
-    continue;
-  }
 
-  const args = [
-    "--headless=new",
-    "--disable-gpu",
-    "--hide-scrollbars",
-    `--window-size=${shot.width},${shot.height}`,
-    `--screenshot=${targetPath}`,
-    "--virtual-time-budget=2000",
-    shot.url
-  ];
-
-  try {
-    execFileSync(chromePath, args, { stdio: "ignore", timeout: 25000 });
-    if (fs.existsSync(targetPath) && fs.statSync(targetPath).size > 0) {
-      fs.copyFileSync(targetPath, brainPath);
       const size = fs.statSync(targetPath).size;
       console.log(`✓ [${shot.width}x${shot.height}] ${shot.name} (${size} bytes)`);
       successCount++;
-    } else {
-      console.error(`✗ Failed to create ${shot.name}`);
+    } catch (err) {
+      console.error(`✗ Error capturing ${shot.name}:`, err.message);
+    } finally {
+      await page.close();
     }
-  } catch (err) {
-    console.error(`✗ Error capturing ${shot.name}:`, err.message);
+  }
+
+  await browser.close();
+  console.log(`\nCapture completed: ${successCount} / ${shots.length} screenshots saved successfully.`);
+  if (successCount < shots.length) {
+    process.exit(1);
   }
 }
 
-console.log(`\nCapture completed: ${successCount} / ${shots.length} screenshots saved successfully.`);
-if (successCount < shots.length) {
+capture().catch(err => {
+  console.error("Fatal capture error:", err);
   process.exit(1);
-}
+});
