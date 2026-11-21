@@ -69,7 +69,7 @@ public class WorkApi {
         return OffsetDateTime.parse(obj.toString());
     }
     private static void role(Members.User user,String role){require(user.role().equals(role),HttpStatus.FORBIDDEN);}
-    private static final String COLUMNS="b.id,b.service,b.wheels,b.tyre,b.address,b.lat,b.lon,b.issue,b.preferred,b.state,b.technician,b.price,b.tube_price,b.quote,b.quote_note,b.rating,b.paid,b.departed_at,b.arrived_at,b.delay_alerted,b.cancel_reason,b.inspection_fee,b.inspection_fee_waived,b.inspection_fee_credit,b.payment_method,b.payment_ref,b.paid_at,EXISTS(SELECT 1 FROM booking_photo p WHERE p.booking=b.id) AS has_photo,b.created_at,t.name AS technician_name";
+    private static final String COLUMNS="b.id,b.service,b.wheels,b.tyre,b.address,b.lat,b.lon,b.issue,b.preferred,b.state,b.technician,b.price,b.tube_price,b.quote,b.quote_note,b.rating,b.paid,b.departed_at,b.arrived_at,b.delay_alerted,b.cancel_reason,b.inspection_fee,b.inspection_fee_waived,b.inspection_fee_credit,b.payment_method,b.payment_ref,b.paid_at,b.expires,EXISTS(SELECT 1 FROM booking_photo p WHERE p.booking=b.id) AS has_photo,b.created_at,t.name AS technician_name";
 
     @GetMapping("/dashboard")
     public Map<String,Object> dashboard(@AuthenticationPrincipal OidcUser auth,CsrfToken csrf){
@@ -94,6 +94,15 @@ public class WorkApi {
             "SELECT COALESCE((SELECT config_value FROM fixmate_operation_config WHERE config_key='company_upi_verified'), 'false')", String.class));
         boolean inspectionFeeApproved = Boolean.parseBoolean(db.queryForObject(
             "SELECT COALESCE((SELECT config_value FROM fixmate_operation_config WHERE config_key='inspection_fee_approved'), 'false')", String.class));
+        Map<String, Integer> inspectionFees = new HashMap<>();
+        if (inspectionFeeApproved) {
+            var feeRows = db.queryForList("SELECT config_key, config_value FROM fixmate_operation_config WHERE config_key LIKE 'inspection_fee_%'");
+            for (var row : feeRows) {
+                try {
+                    inspectionFees.put((String) row.get("config_key"), Integer.parseInt((String) row.get("config_value")));
+                } catch (Exception ignored) {}
+            }
+        }
         var pendingSkills = u.role().equals("ADMIN")
             ? db.queryForList("""
                 SELECT s.id, s.service, s.wheels, s.tube, s.status, m.name AS technician_name, m.id AS technician_id
@@ -116,6 +125,7 @@ public class WorkApi {
         resp.put("unverifiedPaymentsCount", unverifiedPaymentsCount);
         resp.put("companyUpiVerified", companyUpiVerified);
         resp.put("inspectionFeeApproved", inspectionFeeApproved);
+        resp.put("inspectionFees", inspectionFees);
         resp.put("pendingSkills", pendingSkills);
         return resp;
     }
