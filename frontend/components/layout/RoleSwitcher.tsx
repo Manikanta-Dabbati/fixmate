@@ -1,5 +1,7 @@
 "use client";
 
+import { User, Wrench, ShieldCheck, Activity, Sparkles } from "lucide-react";
+
 interface RoleSwitcherProps {
   currentRole: string;
   onSwitch: (role: "CUSTOMER" | "TECHNICIAN" | "ADMIN" | "LIVE") => void;
@@ -8,79 +10,111 @@ interface RoleSwitcherProps {
 
 export function RoleSwitcher({ currentRole, onSwitch, isLiveAvailable = false }: RoleSwitcherProps) {
   return (
-    <div
+    <aside
+      aria-label="Development Role Switcher"
       style={{
-        background: "var(--color-primary-navy, #10243a)",
-        borderBottom: "1px solid rgba(255,255,255,0.15)",
-        padding: "8px 16px",
+        background: "var(--ink-900)",
+        borderBottom: "1px solid var(--border-subtle)",
+        padding: "10px 20px",
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
         flexWrap: "wrap",
-        gap: "8px",
-        fontSize: "12px",
-        color: "#ffffff",
+        gap: "12px",
+        fontSize: "12.5px",
+        color: "#FFFFFF",
         maxWidth: "100%",
         boxSizing: "border-box"
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-        <span style={{ color: "var(--color-accent-amber, #f2a34a)", fontWeight: "bold" }}>🧪 DEV QA FIXTURES:</span>
-        <span style={{ color: "rgba(255,255,255,0.8)" }}>
-          Inspect role layouts & visual design states (isolated fixtures)
+      <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+        <span
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "5px",
+            background: "var(--brand-lime)",
+            color: "var(--brand-lime-ink)",
+            fontWeight: 700,
+            fontSize: "11px",
+            padding: "2px 8px",
+            borderRadius: "4px",
+            letterSpacing: "0.03em"
+          }}
+        >
+          <Sparkles size={12} />
+          DESIGN DEMO HARNESS
+        </span>
+        <span style={{ color: "var(--ink-300)" }}>
+          Switch role view to evaluate customer, technician & operations interfaces
         </span>
       </div>
 
-      <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
         <button
           type="button"
           onClick={() => onSwitch("CUSTOMER")}
           style={{
-            padding: "3px 10px",
-            borderRadius: "4px",
-            border: "none",
-            fontSize: "11px",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "5px",
+            padding: "5px 12px",
+            borderRadius: "6px",
+            fontSize: "12px",
             fontWeight: 600,
             cursor: "pointer",
-            background: currentRole === "CUSTOMER" ? "var(--color-primary-teal)" : "rgba(255,255,255,0.15)",
-            color: "#ffffff"
+            background: currentRole === "CUSTOMER" ? "var(--brand-blue)" : "rgba(255,255,255,0.12)",
+            color: "#FFFFFF",
+            border: currentRole === "CUSTOMER" ? "1px solid var(--brand-blue)" : "1px solid rgba(255,255,255,0.18)",
+            transition: "all 0.15s ease"
           }}
         >
-          👤 Customer
+          <User size={13} />
+          <span>Customer</span>
         </button>
 
         <button
           type="button"
           onClick={() => onSwitch("TECHNICIAN")}
           style={{
-            padding: "3px 10px",
-            borderRadius: "4px",
-            border: "none",
-            fontSize: "11px",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "5px",
+            padding: "5px 12px",
+            borderRadius: "6px",
+            fontSize: "12px",
             fontWeight: 600,
             cursor: "pointer",
-            background: currentRole === "TECHNICIAN" ? "var(--color-primary-teal)" : "rgba(255,255,255,0.15)",
-            color: "#ffffff"
+            background: currentRole === "TECHNICIAN" ? "var(--brand-blue)" : "rgba(255,255,255,0.12)",
+            color: "#FFFFFF",
+            border: currentRole === "TECHNICIAN" ? "1px solid var(--brand-blue)" : "1px solid rgba(255,255,255,0.18)",
+            transition: "all 0.15s ease"
           }}
         >
-          🛵 Technician
+          <Wrench size={13} />
+          <span>Technician</span>
         </button>
 
         <button
           type="button"
           onClick={() => onSwitch("ADMIN")}
           style={{
-            padding: "3px 10px",
-            borderRadius: "4px",
-            border: "none",
-            fontSize: "11px",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "5px",
+            padding: "5px 12px",
+            borderRadius: "6px",
+            fontSize: "12px",
             fontWeight: 600,
             cursor: "pointer",
-            background: currentRole === "ADMIN" ? "var(--color-primary-teal)" : "rgba(255,255,255,0.15)",
-            color: "#ffffff"
+            background: currentRole === "ADMIN" ? "var(--brand-blue)" : "rgba(255,255,255,0.12)",
+            color: "#FFFFFF",
+            border: currentRole === "ADMIN" ? "1px solid var(--brand-blue)" : "1px solid rgba(255,255,255,0.18)",
+            transition: "all 0.15s ease"
           }}
         >
-          ⚙️ Operations Admin
+          <ShieldCheck size={13} />
+          <span>Operations Admin</span>
         </button>
 
         {isLiveAvailable && (
@@ -88,20 +122,24 @@ export function RoleSwitcher({ currentRole, onSwitch, isLiveAvailable = false }:
             type="button"
             onClick={() => onSwitch("LIVE")}
             style={{
-              padding: "3px 10px",
-              borderRadius: "4px",
-              border: "none",
-              fontSize: "11px",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "5px",
+              padding: "5px 12px",
+              borderRadius: "6px",
+              fontSize: "12px",
               fontWeight: 600,
               cursor: "pointer",
-              background: currentRole === "LIVE" ? "#22C55E" : "rgba(255,255,255,0.15)",
-              color: "#ffffff"
+              background: currentRole === "LIVE" ? "var(--status-success)" : "rgba(255,255,255,0.12)",
+              color: "#FFFFFF",
+              border: "1px solid rgba(255,255,255,0.2)"
             }}
           >
-            ● Live API
+            <Activity size={13} />
+            <span>Live Server API</span>
           </button>
         )}
       </div>
-    </div>
+    </aside>
   );
 }

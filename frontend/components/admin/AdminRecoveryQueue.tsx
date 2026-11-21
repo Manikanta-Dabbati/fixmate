@@ -3,18 +3,18 @@
 import { Job } from "@/types";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { AlertTriangle, Clock, RefreshCw, UserCheck, XCircle, CheckCircle2 } from "lucide-react";
 
 interface AdminRecoveryQueueProps {
   jobs: Job[];
   onAction: (job: Job, action: string, extra?: Record<string, unknown>) => Promise<boolean>;
-  onSend: (path: string, body?: object, method?: string) => Promise<boolean>;
+  onSend?: (path: string, body?: object, method?: string) => Promise<boolean>;
   busy?: boolean;
 }
 
 export function AdminRecoveryQueue({
   jobs,
   onAction,
-  onSend,
   busy = false
 }: AdminRecoveryQueueProps) {
   const delayedJobs = jobs.filter(j => j.delay_alerted);
@@ -24,32 +24,33 @@ export function AdminRecoveryQueue({
     return (
       <div
         style={{
-          background: "#F0FDF4",
-          border: "1px solid #DCFCE7",
-          borderRadius: "8px",
-          padding: "16px",
-          color: "#166534",
-          fontSize: "13px",
+          background: "var(--status-success-bg)",
+          border: "1px solid var(--status-success-border)",
+          borderRadius: "var(--radius-md)",
+          padding: "24px",
+          color: "var(--status-success)",
+          fontSize: "14px",
           display: "flex",
           alignItems: "center",
-          gap: "8px"
+          gap: "10px"
         }}
       >
-        <span>✓</span> All operational SLAs healthy. No active delay alerts or unallocated escalations.
+        <CheckCircle2 size={20} />
+        <span>All operational SLAs healthy. Zero active delay alerts or unallocated escalations across Hyderabad.</span>
       </div>
     );
   }
 
   return (
-    <div style={{ display: "grid", gap: "16px", marginBottom: "20px" }}>
+    <div style={{ display: "grid", gap: "20px", marginBottom: "24px" }}>
       {delayedJobs.length > 0 && (
         <div
           style={{
-            background: "#FEF2F2",
-            border: "1px solid #FECACA",
-            borderLeft: "5px solid #DC2626",
-            borderRadius: "10px",
-            padding: "16px"
+            background: "var(--status-danger-bg)",
+            border: "1px solid var(--status-danger-border)",
+            borderLeft: "5px solid var(--status-danger)",
+            borderRadius: "var(--radius-md)",
+            padding: "20px"
           }}
         >
           <div
@@ -57,21 +58,20 @@ export function AdminRecoveryQueue({
               display: "flex",
               justifyContent: "space-between",
               alignItems: "center",
-              marginBottom: "10px"
+              marginBottom: "12px"
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <span style={{ fontSize: "18px" }}>🚨</span>
-              <strong style={{ fontSize: "15px", color: "#991B1B" }}>
+              <AlertTriangle size={20} style={{ color: "var(--status-danger)" }} />
+              <strong style={{ fontSize: "16px", color: "#991B1B" }}>
                 Operational Delay & SLA Breach Queue ({delayedJobs.length})
               </strong>
             </div>
-            <Badge variant="danger">URGENT</Badge>
+            <Badge variant="danger">URGENT ACTION</Badge>
           </div>
 
-          <p style={{ fontSize: "12px", color: "#7F1D1D", margin: "0 0 12px" }}>
-            The following bookings have exceeded expected dispatch or arrival thresholds. Take
-            corrective recovery action.
+          <p style={{ fontSize: "13px", color: "#7F1D1D", margin: "0 0 16px" }}>
+            The following bookings have exceeded expected dispatch or arrival thresholds. Execute reassignment or customer courtesy recovery.
           </p>
 
           <div style={{ display: "grid", gap: "10px" }}>
@@ -79,10 +79,10 @@ export function AdminRecoveryQueue({
               <div
                 key={j.id}
                 style={{
-                  background: "#ffffff",
-                  border: "1px solid #FECACA",
-                  borderRadius: "8px",
-                  padding: "12px",
+                  background: "#FFFFFF",
+                  border: "1px solid var(--status-danger-border)",
+                  borderRadius: "var(--radius-sm)",
+                  padding: "14px",
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "center",
@@ -91,44 +91,36 @@ export function AdminRecoveryQueue({
                 }}
               >
                 <div>
-                  <strong style={{ fontSize: "14px", color: "var(--color-primary-navy)" }}>
+                  <strong style={{ fontSize: "14.5px", color: "var(--ink-900)" }}>
                     {j.service}
                   </strong>{" "}
-                  · <span style={{ fontFamily: "monospace" }}>{j.id.slice(0, 8)}…</span>
-                  <div style={{ fontSize: "12px", color: "var(--color-text-secondary)", marginTop: "2px" }}>
-                    Location: {j.address} · Technician: {j.technician_name || "Unassigned"}
+                  · <span style={{ fontFamily: "var(--font-mono)", color: "var(--ink-500)" }}>{j.id.slice(0, 8)}…</span>
+                  <div style={{ fontSize: "12.5px", color: "var(--ink-600)", marginTop: "2px" }}>
+                    Location: {j.address} · Assigned Specialist: <strong>{j.technician_name || "Unassigned"}</strong>
                   </div>
                 </div>
 
-                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                <div style={{ display: "flex", gap: "8px" }}>
                   <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => void onSend(`/admin/bookings/${j.id}/resolve-delay`)}
-                  >
-                    Clear Alert
-                  </Button>
-                  <Button
-                    variant="amber"
+                    variant="primary"
                     size="sm"
                     disabled={busy}
                     onClick={() => void onAction(j, "replace")}
+                    icon={<UserCheck size={14} />}
                   >
-                    Reassign Tech
+                    Reassign Next Tech
                   </Button>
                   <Button
                     variant="danger"
                     size="sm"
                     disabled={busy}
                     onClick={() => {
-                      const reason =
-                        window.prompt("Reason for administrative cancellation:", "Operations timeout") ||
-                        "Admin cancelled due to delay";
+                      const reason = window.prompt("Reason for administrative cancellation:", "Operations SLA recovery") || "SLA breach";
                       void onAction(j, "cancel", { reason });
                     }}
+                    icon={<XCircle size={14} />}
                   >
-                    Cancel Booking
+                    Cancel Request
                   </Button>
                 </div>
               </div>
@@ -140,11 +132,11 @@ export function AdminRecoveryQueue({
       {unallocatedJobs.length > 0 && (
         <div
           style={{
-            background: "#FFFBEB",
-            border: "1px solid #FDE68A",
-            borderLeft: "5px solid var(--color-accent-amber)",
-            borderRadius: "10px",
-            padding: "16px"
+            background: "var(--status-warning-bg)",
+            border: "1px solid var(--status-warning-border)",
+            borderLeft: "5px solid #D97706",
+            borderRadius: "var(--radius-md)",
+            padding: "20px"
           }}
         >
           <div
@@ -152,16 +144,16 @@ export function AdminRecoveryQueue({
               display: "flex",
               justifyContent: "space-between",
               alignItems: "center",
-              marginBottom: "10px"
+              marginBottom: "12px"
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <span style={{ fontSize: "18px" }}>⚠️</span>
-              <strong style={{ fontSize: "15px", color: "#92400E" }}>
-                Unallocated / Unavailable Dispatches ({unallocatedJobs.length})
+              <Clock size={20} style={{ color: "#D97706" }} />
+              <strong style={{ fontSize: "16px", color: "#92400E" }}>
+                Unallocated Customer Requests ({unallocatedJobs.length})
               </strong>
             </div>
-            <Badge variant="pending">NEEDS DISPATCH</Badge>
+            <Badge variant="amber">PENDING ASSIGNMENT</Badge>
           </div>
 
           <div style={{ display: "grid", gap: "10px" }}>
@@ -169,10 +161,10 @@ export function AdminRecoveryQueue({
               <div
                 key={j.id}
                 style={{
-                  background: "#ffffff",
-                  border: "1px solid #FDE68A",
-                  borderRadius: "8px",
-                  padding: "12px",
+                  background: "#FFFFFF",
+                  border: "1px solid var(--status-warning-border)",
+                  borderRadius: "var(--radius-sm)",
+                  padding: "14px",
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "center",
@@ -181,24 +173,25 @@ export function AdminRecoveryQueue({
                 }}
               >
                 <div>
-                  <strong style={{ fontSize: "14px" }}>{j.service}</strong> ·{" "}
-                  <Badge variant="neutral">{j.state}</Badge>
-                  <div style={{ fontSize: "12px", color: "var(--color-text-secondary)", marginTop: "2px" }}>
-                    {j.address} · {j.issue}
+                  <strong style={{ fontSize: "14.5px", color: "var(--ink-900)" }}>
+                    {j.service}
+                  </strong>{" "}
+                  · <span style={{ fontFamily: "var(--font-mono)", color: "var(--ink-500)" }}>{j.id.slice(0, 8)}…</span>
+                  <div style={{ fontSize: "12.5px", color: "var(--ink-600)", marginTop: "2px" }}>
+                    Location: {j.address} · Reported issue: {j.issue}
                   </div>
                 </div>
 
                 <div style={{ display: "flex", gap: "8px" }}>
-                  {j.state === "UNAVAILABLE" && (
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => void onSend(`/admin/bookings/${j.id}/redispatch`)}
-                    >
-                      🔄 Retry Auto-Dispatch
-                    </Button>
-                  )}
+                  <Button
+                    variant="amber"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => void onAction(j, "retry")}
+                    icon={<RefreshCw size={14} />}
+                  >
+                    Retry Radius Dispatch
+                  </Button>
                 </div>
               </div>
             ))}

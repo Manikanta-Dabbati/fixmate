@@ -1,46 +1,67 @@
 import Link from "next/link";
 import { Navbar } from "@/components/layout/Navbar";
 import { BottomNav } from "@/components/layout/BottomNav";
+import {
+  Wrench,
+  Car,
+  Tv,
+  Wind,
+  WashingMachine,
+  ArrowRight,
+  ShieldCheck,
+  MapPin,
+  Clock,
+  CheckCircle2,
+  AlertCircle,
+  Zap,
+  Sparkles
+} from "lucide-react";
 
 const services = [
   {
+    id: "puncture",
     name: "Puncture assistance",
-    tag: "Roadside Emergency · On-Demand Dispatch",
-    description: "Two, three, and four-wheeler tube-type and tubeless repairs dispatched to your GPS location.",
+    tag: "Emergency Roadside · Instant Dispatch",
+    description: "Two, three, and four-wheeler tube & tubeless tyre puncture repairs dispatched directly to your GPS coordinates.",
     startingPrice: "₹150",
-    icon: "🛵",
-    urgent: true
+    icon: Zap,
+    urgent: true,
+    highlightBadge: "Under 30 Min Target"
   },
   {
+    id: "vehicle",
     name: "Vehicle repair",
-    tag: "At Your Location · Cars & Bikes",
-    description: "Battery jumpstarts, brake adjustments, overheating, and on-site mechanical diagnosis.",
+    tag: "On-Site Diagnosis · Cars & Bikes",
+    description: "Battery jumpstarts, brake adjustments, coolant overheating, and on-site mechanical inspections.",
     startingPrice: "₹250",
-    icon: "🚗",
+    icon: Car,
     urgent: false
   },
   {
+    id: "ac",
     name: "AC repair",
-    tag: "Home Visit · Qualified Technicians",
-    description: "Cooling loss, refrigerant recharge, compressor repairs, and deep filter cleaning.",
+    tag: "Home Visit · Qualified Specialists",
+    description: "Cooling loss, refrigerant recharge, compressor diagnosis, coil cleaning, and leak repair.",
     startingPrice: "Diagnostic fee credited*",
-    icon: "❄️",
+    icon: Wind,
     urgent: false
   },
   {
+    id: "tv",
     name: "TV repair",
-    tag: "Home Visit · Screen & Sound",
-    description: "LED/OLED display flickering, motherboard power fault diagnosis, and sound issue resolution.",
+    tag: "Home Visit · Display & Audio",
+    description: "LED/OLED display flickering, motherboard power fault resolution, and audio output diagnosis.",
     startingPrice: "Diagnostic fee credited*",
-    icon: "📺",
+    icon: Tv,
     urgent: false
   },
   {
+    id: "washing-machine",
     name: "Washing machine repair",
     tag: "Home Visit · Front & Top Load",
-    description: "Drainage failures, motor vibration, spin cycle lock, and inlet valve replacements.",
+    description: "Drainage failures, motor spin lock, excessive vibration, and inlet valve replacements.",
     startingPrice: "Diagnostic fee credited*",
-    icon: "🧺",
+    icon: WashingMachine,
     urgent: false
   }
 ];
@@ -53,132 +74,153 @@ const coverageAreas = [
   "Jubilee Hills",
   "Banjara Hills",
   "Kukatpally",
-  "Secunderabad"
+  "Secunderabad",
+  "Ameerpet",
+  "Financial District"
+];
+
+const workflowSteps = [
+  {
+    step: "01",
+    title: "Select Service & Issue",
+    description: "Pick your repair category, specify your vehicle or appliance issue, and share your Hyderabad location."
+  },
+  {
+    step: "02",
+    title: "Live Technician En Route",
+    description: "Watch your assigned verified technician travel toward you in real-time with an interactive map."
+  },
+  {
+    step: "03",
+    title: "Transparent Quote & Pay",
+    description: "Review itemized labor and parts. Inspection fees are credited upon quote approval. Pay via Cash or UPI."
+  }
 ];
 
 export default function Home() {
   return (
-    <div className="site-wrapper" style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
+    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "var(--bg-page)" }}>
       <Navbar />
 
-      <main style={{ flex: 1, paddingBottom: "60px" }}>
-        {/* Hero Section */}
+      <main style={{ flex: 1, paddingBottom: "72px" }}>
+        {/* ==========================================================================
+            HERO SECTION: Warm, confident, human, single primary action
+            ========================================================================== */}
         <section
           style={{
-            background: "linear-gradient(180deg, var(--color-primary-navy) 0%, #0c1a2b 100%)",
-            color: "#ffffff",
-            padding: "48px 20px 64px",
-            position: "relative",
-            overflow: "hidden"
+            maxWidth: "1240px",
+            margin: "0 auto",
+            padding: "clamp(32px, 6vw, 64px) 24px clamp(28px, 4vw, 48px)",
+            boxSizing: "border-box"
           }}
         >
           <div
             style={{
-              maxWidth: "1100px",
-              margin: "0 auto",
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
-              gap: "36px",
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 480px), 1fr))",
+              gap: "40px",
               alignItems: "center"
             }}
           >
+            {/* Left Column: Core Value Proposition */}
             <div>
+              {/* Context Pill */}
               <div
                 style={{
                   display: "inline-flex",
                   alignItems: "center",
-                  gap: "6px",
-                  background: "rgba(20, 125, 131, 0.3)",
-                  border: "1px solid rgba(20, 125, 131, 0.5)",
-                  padding: "4px 12px",
-                  borderRadius: "20px",
+                  gap: "7px",
+                  background: "var(--brand-lime)",
+                  color: "var(--brand-lime-ink)",
+                  padding: "5px 13px",
+                  borderRadius: "var(--radius-pill)",
                   fontSize: "12px",
-                  fontWeight: 600,
-                  color: "#5EEAD4",
-                  marginBottom: "16px"
+                  fontWeight: 700,
+                  letterSpacing: "0.03em",
+                  marginBottom: "20px"
                 }}
               >
-                📍 HYDERABAD ON-DEMAND ROADSIDE & HOME REPAIRS
+                <Sparkles size={13} />
+                <span>HYDERABAD ROADSIDE & HOME REPAIRS</span>
               </div>
 
-              <h1
-                style={{
-                  fontSize: "clamp(32px, 5vw, 48px)",
-                  fontWeight: 800,
-                  lineHeight: "1.15",
-                  letterSpacing: "-1px",
-                  color: "#ffffff",
-                  margin: "0 0 16px"
-                }}
-              >
-                Fast, honest repairs. <br />
-                <span style={{ color: "var(--color-accent-amber)" }}>Right where you are.</span>
+              {/* Main Headline */}
+              <h1 className="display-title" style={{ margin: "0 0 18px", color: "var(--ink-900)" }}>
+                Your everyday repairs, <br />
+                <span style={{ color: "var(--brand-blue)" }}>handled with care.</span>
               </h1>
 
+              {/* Supporting Subtitle */}
               <p
                 style={{
-                  fontSize: "16px",
-                  color: "#94A3B8",
+                  fontSize: "clamp(15px, 2.5vw, 17px)",
+                  color: "var(--ink-600)",
+                  lineHeight: "1.6",
                   maxWidth: "520px",
-                  lineHeight: "1.5",
-                  margin: "0 0 28px"
+                  margin: "0 0 32px"
                 }}
               >
-                Stranded with a puncture on the highway or dealing with a broken AC at home? Fixmate
-                dispatches certified local technicians with live GPS arrival tracking and upfront
-                itemized quotations.
+                Stranded with a flat tyre or facing a sudden AC breakdown? Fixmate dispatches verified local technicians with live GPS arrival tracking and honest, itemized quotes.
               </p>
 
-              <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
+              {/* Primary Call To Action */}
+              <div style={{ display: "flex", gap: "14px", flexWrap: "wrap", alignItems: "center" }}>
                 <Link
                   href="/workspace?service=Puncture+assistance"
-                  style={{
-                    background: "var(--color-accent-amber, #f2a34a)",
-                    color: "#10243a",
-                    padding: "14px 24px",
-                    borderRadius: "8px",
-                    fontWeight: 800,
-                    fontSize: "15px",
-                    textDecoration: "none",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "8px",
-                    boxShadow: "0 4px 14px rgba(242, 163, 74, 0.35)",
-                    transition: "transform 0.15s ease"
-                  }}
+                  className="btn btn-primary btn-lg"
+                  style={{ gap: "10px" }}
                 >
-                  <span>🚨</span> Request Emergency Roadside Dispatch
+                  <Zap size={18} />
+                  <span>Request Emergency Puncture Help</span>
                 </Link>
 
                 <Link
                   href="/workspace"
-                  style={{
-                    background: "rgba(255, 255, 255, 0.15)",
-                    color: "#ffffff",
-                    border: "1px solid rgba(255, 255, 255, 0.3)",
-                    padding: "14px 20px",
-                    borderRadius: "8px",
-                    fontWeight: 600,
-                    fontSize: "15px",
-                    textDecoration: "none",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "6px"
-                  }}
+                  className="btn btn-outline btn-lg"
+                  style={{ gap: "8px" }}
                 >
-                  Book Home Repair ↗
+                  <span>Browse All Services</span>
+                  <ArrowRight size={16} />
                 </Link>
+              </div>
+
+              {/* Trust Indicators */}
+              <div
+                style={{
+                  display: "flex",
+                  gap: "20px",
+                  marginTop: "32px",
+                  paddingTop: "24px",
+                  borderTop: "1px solid var(--border-subtle)",
+                  flexWrap: "wrap",
+                  fontSize: "13px",
+                  color: "var(--ink-700)"
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: "7px" }}>
+                  <ShieldCheck size={16} style={{ color: "var(--status-success)" }} />
+                  <span style={{ fontWeight: 600 }}>Verified Field Technicians</span>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: "7px" }}>
+                  <CheckCircle2 size={16} style={{ color: "var(--status-success)" }} />
+                  <span style={{ fontWeight: 600 }}>Diagnostic Fee Credited</span>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: "7px" }}>
+                  <Clock size={16} style={{ color: "var(--brand-blue)" }} />
+                  <span style={{ fontWeight: 600 }}>Live En Route GPS</span>
+                </div>
               </div>
             </div>
 
-            {/* Emergency Fast Dispatch Badge Card */}
+            {/* Right Column: Visual Trust & Live Dispatch Preview Card */}
             <div
               style={{
-                background: "rgba(16, 36, 58, 0.6)",
-                border: "1px solid rgba(255, 255, 255, 0.2)",
-                borderRadius: "16px",
-                padding: "24px",
-                backdropFilter: "blur(12px)"
+                background: "var(--bg-card)",
+                border: "1px solid var(--border-subtle)",
+                borderRadius: "var(--radius-xl)",
+                padding: "28px",
+                boxShadow: "var(--shadow-lg)",
+                position: "relative"
               }}
             >
               <div
@@ -186,54 +228,99 @@ export default function Home() {
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "center",
-                  marginBottom: "16px"
+                  marginBottom: "20px"
                 }}
               >
-                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                  <span style={{ fontSize: "20px" }}>⚡</span>
-                  <strong style={{ fontSize: "16px", color: "#ffffff" }}>Fixmate Service Standards</strong>
+                <div style={{ display: "flex", alignItems: "center", gap: "9px" }}>
+                  <div
+                    style={{
+                      width: "36px",
+                      height: "36px",
+                      borderRadius: "10px",
+                      background: "var(--brand-blue-subtle)",
+                      color: "var(--brand-blue)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center"
+                    }}
+                  >
+                    <Wrench size={18} />
+                  </div>
+                  <div>
+                    <strong style={{ fontSize: "15px", color: "var(--ink-900)" }}>Service Guarantee</strong>
+                    <div style={{ fontSize: "12px", color: "var(--ink-500)" }}>Fixmate Operating Standards</div>
+                  </div>
                 </div>
+
                 <span
                   style={{
-                    background: "#22C55E",
-                    color: "#ffffff",
+                    background: "var(--status-success-bg)",
+                    color: "var(--status-success)",
+                    border: "1px solid var(--status-success-border)",
                     fontSize: "11px",
                     fontWeight: 700,
-                    padding: "2px 8px",
-                    borderRadius: "10px"
+                    padding: "3px 9px",
+                    borderRadius: "var(--radius-pill)"
                   }}
                 >
-                  ACTIVE
+                  LIVE IN HYDERABAD
                 </span>
               </div>
 
-              <div style={{ display: "grid", gap: "14px", fontSize: "13px" }}>
-                <div style={{ display: "flex", gap: "10px" }}>
-                  <span style={{ color: "#5EEAD4", fontSize: "16px" }}>✓</span>
+              <div style={{ display: "grid", gap: "16px", fontSize: "13.5px" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    gap: "12px",
+                    padding: "14px",
+                    background: "var(--bg-subtle)",
+                    borderRadius: "var(--radius-md)",
+                    border: "1px solid var(--border-subtle)"
+                  }}
+                >
+                  <MapPin size={18} style={{ color: "var(--brand-blue)", flexShrink: 0, marginTop: "2px" }} />
                   <div>
-                    <strong style={{ color: "#ffffff" }}>On-Demand Emergency Dispatch:</strong>
-                    <div style={{ color: "#CBD5E1" }}>
-                      Direct GPS assignment to the closest available on-duty technician in Hyderabad.
+                    <strong style={{ color: "var(--ink-900)" }}>Direct GPS Dispatch</strong>
+                    <div style={{ color: "var(--ink-600)", marginTop: "2px", lineHeight: "1.45" }}>
+                      Matched to the nearest available on-duty technician across Hitec City, Gachibowli, Madhapur, and surrounding areas.
                     </div>
                   </div>
                 </div>
 
-                <div style={{ display: "flex", gap: "10px" }}>
-                  <span style={{ color: "#5EEAD4", fontSize: "16px" }}>✓</span>
+                <div
+                  style={{
+                    display: "flex",
+                    gap: "12px",
+                    padding: "14px",
+                    background: "var(--bg-subtle)",
+                    borderRadius: "var(--radius-md)",
+                    border: "1px solid var(--border-subtle)"
+                  }}
+                >
+                  <ShieldCheck size={18} style={{ color: "var(--status-success)", flexShrink: 0, marginTop: "2px" }} />
                   <div>
-                    <strong style={{ color: "#ffffff" }}>Transparent Itemized Quotes:</strong>
-                    <div style={{ color: "#CBD5E1" }}>
-                      Diagnostic fee credited to your bill when repair quotation is approved.
+                    <strong style={{ color: "var(--ink-900)" }}>Upfront Itemized Quotations</strong>
+                    <div style={{ color: "var(--ink-600)", marginTop: "2px", lineHeight: "1.45" }}>
+                      Every part and labor charge is confirmed by you before any mechanical or appliance work begins.
                     </div>
                   </div>
                 </div>
 
-                <div style={{ display: "flex", gap: "10px" }}>
-                  <span style={{ color: "#5EEAD4", fontSize: "16px" }}>✓</span>
+                <div
+                  style={{
+                    display: "flex",
+                    gap: "12px",
+                    padding: "14px",
+                    background: "var(--bg-subtle)",
+                    borderRadius: "var(--radius-md)",
+                    border: "1px solid var(--border-subtle)"
+                  }}
+                >
+                  <AlertCircle size={18} style={{ color: "var(--status-warning)", flexShrink: 0, marginTop: "2px" }} />
                   <div>
-                    <strong style={{ color: "#ffffff" }}>Qualified Field Technicians:</strong>
-                    <div style={{ color: "#CBD5E1" }}>
-                      Equipped for roadside puncture repairs and multi-brand home appliances.
+                    <strong style={{ color: "var(--ink-900)" }}>Automatic Fee Waiver</strong>
+                    <div style={{ color: "var(--ink-600)", marginTop: "2px", lineHeight: "1.45" }}>
+                      Your diagnostic visit fee is 100% credited toward your final repair bill upon quote approval.
                     </div>
                   </div>
                 </div>
@@ -242,310 +329,281 @@ export default function Home() {
           </div>
         </section>
 
-        {/* Services Grid Section */}
-        <section style={{ maxWidth: "1100px", margin: "-30px auto 40px", padding: "0 20px" }}>
+        {/* ==========================================================================
+            SERVICE DISCOVERY: 5 Core Categories with polished cards & clear actions
+            ========================================================================== */}
+        <section
+          style={{
+            maxWidth: "1240px",
+            margin: "0 auto 56px",
+            padding: "0 24px",
+            boxSizing: "border-box"
+          }}
+        >
+          <div style={{ marginBottom: "24px" }}>
+            <h2 className="section-title" style={{ margin: "0 0 6px" }}>
+              Explore Services
+            </h2>
+            <p style={{ color: "var(--ink-500)", fontSize: "14.5px", margin: 0 }}>
+              Select a category to start your booking or request immediate roadside dispatch.
+            </p>
+          </div>
+
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
-              gap: "16px"
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))",
+              gap: "20px"
             }}
           >
-            {services.map(s => (
-              <Link
-                key={s.name}
-                href={`/workspace?service=${encodeURIComponent(s.name)}`}
-                style={{
-                  background: "#ffffff",
-                  border: s.urgent ? "2px solid var(--color-accent-amber)" : "1px solid var(--color-border)",
-                  borderRadius: "12px",
-                  padding: "20px",
-                  textDecoration: "none",
-                  color: "inherit",
-                  display: "flex",
-                  flexDirection: "column",
-                  justifyContent: "space-between",
-                  boxShadow: "0 4px 12px rgba(0,0,0,0.04)",
-                  transition: "transform 0.15s ease, box-shadow 0.15s ease"
-                }}
-              >
-                <div>
+            {services.map(s => {
+              const IconComp = s.icon;
+              return (
+                <Link
+                  key={s.name}
+                  href={`/workspace?service=${encodeURIComponent(s.name)}`}
+                  className="card card-interactive"
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    justifyContent: "space-between",
+                    border: s.urgent ? "2px solid var(--brand-blue)" : "1px solid var(--border-subtle)",
+                    position: "relative"
+                  }}
+                >
+                  <div>
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "flex-start",
+                        marginBottom: "16px"
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: "44px",
+                          height: "44px",
+                          borderRadius: "12px",
+                          background: s.urgent ? "var(--brand-lime)" : "var(--brand-blue-subtle)",
+                          color: s.urgent ? "var(--brand-lime-ink)" : "var(--brand-blue)",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center"
+                        }}
+                      >
+                        <IconComp size={22} />
+                      </div>
+
+                      <span
+                        style={{
+                          fontSize: "12px",
+                          fontWeight: 700,
+                          color: s.urgent ? "#1D4ED8" : "var(--ink-700)",
+                          background: s.urgent ? "var(--brand-blue-subtle)" : "var(--ink-100)",
+                          padding: "4px 10px",
+                          borderRadius: "var(--radius-pill)"
+                        }}
+                      >
+                        From {s.startingPrice}
+                      </span>
+                    </div>
+
+                    <div
+                      style={{
+                        color: s.urgent ? "var(--brand-blue)" : "var(--ink-500)",
+                        fontWeight: 700,
+                        fontSize: "11px",
+                        textTransform: "uppercase",
+                        letterSpacing: "0.04em",
+                        marginBottom: "6px"
+                      }}
+                    >
+                      {s.tag}
+                    </div>
+
+                    <h3
+                      style={{
+                        margin: "0 0 8px",
+                        fontSize: "18px",
+                        fontWeight: 700,
+                        color: "var(--ink-900)"
+                      }}
+                    >
+                      {s.name}
+                    </h3>
+
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: "13.5px",
+                        color: "var(--ink-600)",
+                        lineHeight: "1.5"
+                      }}
+                    >
+                      {s.description}
+                    </p>
+                  </div>
+
                   <div
                     style={{
+                      marginTop: "20px",
+                      paddingTop: "14px",
+                      borderTop: "1px solid var(--border-subtle)",
                       display: "flex",
                       justifyContent: "space-between",
                       alignItems: "center",
-                      marginBottom: "12px"
-                    }}
-                  >
-                    <span style={{ fontSize: "32px" }}>{s.icon}</span>
-                    <span
-                      style={{
-                        fontSize: "12px",
-                        fontWeight: 700,
-                        color: s.urgent ? "var(--color-primary-navy)" : "var(--color-primary-teal)",
-                        background: s.urgent ? "rgba(242, 163, 74, 0.2)" : "rgba(20, 125, 131, 0.1)",
-                        padding: "3px 8px",
-                        borderRadius: "6px"
-                      }}
-                    >
-                      From {s.startingPrice}
-                    </span>
-                  </div>
-
-                  <small
-                    style={{
-                      color: s.urgent ? "#D97706" : "var(--color-primary-teal)",
+                      fontSize: "13.5px",
                       fontWeight: 600,
-                      fontSize: "11px",
-                      textTransform: "uppercase"
+                      color: "var(--brand-blue)"
                     }}
                   >
-                    {s.tag}
-                  </small>
-
-                  <h3
-                    style={{
-                      margin: "4px 0 8px",
-                      fontSize: "18px",
-                      color: "var(--color-primary-navy)"
-                    }}
-                  >
-                    {s.name}
-                  </h3>
-
-                  <p
-                    style={{
-                      margin: 0,
-                      fontSize: "13px",
-                      color: "var(--color-text-secondary)",
-                      lineHeight: "1.4"
-                    }}
-                  >
-                    {s.description}
-                  </p>
-                </div>
-
-                <div
-                  style={{
-                    marginTop: "16px",
-                    paddingTop: "12px",
-                    borderTop: "1px solid var(--color-border)",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    fontSize: "13px",
-                    fontWeight: 600,
-                    color: "var(--color-primary-teal)"
-                  }}
-                >
-                  <span>Request Booking</span>
-                  <span>→</span>
-                </div>
-              </Link>
-            ))}
+                    <span>Configure & Book</span>
+                    <ArrowRight size={16} />
+                  </div>
+                </Link>
+              );
+            })}
           </div>
 
           <div
             style={{
-              marginTop: "14px",
+              marginTop: "16px",
               textAlign: "center",
-              fontSize: "12px",
-              color: "var(--color-text-secondary)"
+              fontSize: "12.5px",
+              color: "var(--ink-500)"
             }}
           >
-            * Diagnostic fee is credited toward repair costs upon quote approval. No hidden charges.
+            * Diagnostic fee is credited toward repair costs upon quote approval. No surprise charges.
           </div>
         </section>
 
-        {/* How It Works Section */}
+        {/* ==========================================================================
+            HOW IT WORKS: 3 Clear Progressive Steps
+            ========================================================================== */}
         <section
           style={{
-            background: "var(--color-surface)",
-            borderTop: "1px solid var(--color-border)",
-            borderBottom: "1px solid var(--color-border)",
-            padding: "48px 20px"
+            background: "var(--bg-card)",
+            borderTop: "1px solid var(--border-subtle)",
+            borderBottom: "1px solid var(--border-subtle)",
+            padding: "clamp(48px, 6vw, 64px) 24px"
           }}
         >
-          <div style={{ maxWidth: "1000px", margin: "0 auto", textAlign: "center" }}>
-            <h2
-              style={{
-                fontSize: "26px",
-                color: "var(--color-primary-navy)",
-                margin: "0 0 10px"
-              }}
-            >
+          <div style={{ maxWidth: "1100px", margin: "0 auto", textAlign: "center" }}>
+            <h2 className="section-title" style={{ margin: "0 0 10px" }}>
               How Fixmate Works in 3 Simple Steps
             </h2>
-            <p style={{ color: "var(--color-text-secondary)", fontSize: "14px", margin: "0 0 36px" }}>
-              Fast response, real-time tracking, and no unexpected charges.
+            <p style={{ color: "var(--ink-500)", fontSize: "15px", margin: "0 0 40px" }}>
+              Rapid response, real-time tracking, and no unexpected surprises.
             </p>
 
             <div
               style={{
                 display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+                gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))",
                 gap: "24px",
                 textAlign: "left"
               }}
             >
-              <div
-                style={{
-                  background: "#ffffff",
-                  padding: "24px",
-                  borderRadius: "12px",
-                  border: "1px solid var(--color-border)"
-                }}
-              >
+              {workflowSteps.map(st => (
                 <div
+                  key={st.step}
                   style={{
-                    width: "36px",
-                    height: "36px",
-                    borderRadius: "50%",
-                    background: "var(--color-primary-navy)",
-                    color: "#ffffff",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontWeight: "bold",
-                    marginBottom: "14px"
+                    background: "var(--bg-subtle)",
+                    padding: "28px",
+                    borderRadius: "var(--radius-lg)",
+                    border: "1px solid var(--border-subtle)"
                   }}
                 >
-                  1
+                  <div
+                    style={{
+                      fontSize: "24px",
+                      fontFamily: "var(--font-display)",
+                      fontWeight: 800,
+                      color: "var(--brand-blue)",
+                      marginBottom: "14px",
+                      lineHeight: 1
+                    }}
+                  >
+                    {st.step}
+                  </div>
+                  <h4 style={{ margin: "0 0 8px", fontSize: "17px", color: "var(--ink-900)" }}>
+                    {st.title}
+                  </h4>
+                  <p style={{ margin: 0, fontSize: "13.5px", color: "var(--ink-600)", lineHeight: "1.5" }}>
+                    {st.description}
+                  </p>
                 </div>
-                <h4 style={{ margin: "0 0 6px", fontSize: "16px", color: "var(--color-primary-navy)" }}>
-                  Request Service
-                </h4>
-                <p style={{ margin: 0, fontSize: "13px", color: "var(--color-text-secondary)", lineHeight: "1.4" }}>
-                  Select your vehicle or appliance, share your GPS location, and book instant emergency dispatch or a convenient time slot.
-                </p>
-              </div>
-
-              <div
-                style={{
-                  background: "#ffffff",
-                  padding: "24px",
-                  borderRadius: "12px",
-                  border: "1px solid var(--color-border)"
-                }}
-              >
-                <div
-                  style={{
-                    width: "36px",
-                    height: "36px",
-                    borderRadius: "50%",
-                    background: "var(--color-primary-teal)",
-                    color: "#ffffff",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontWeight: "bold",
-                    marginBottom: "14px"
-                  }}
-                >
-                  2
-                </div>
-                <h4 style={{ margin: "0 0 6px", fontSize: "16px", color: "var(--color-primary-navy)" }}>
-                  Live GPS Tracking
-                </h4>
-                <p style={{ margin: 0, fontSize: "13px", color: "var(--color-text-secondary)", lineHeight: "1.4" }}>
-                  Follow your assigned technician en route on an interactive map with live arrival time estimates and in-app chat.
-                </p>
-              </div>
-
-              <div
-                style={{
-                  background: "#ffffff",
-                  padding: "24px",
-                  borderRadius: "12px",
-                  border: "1px solid var(--color-border)"
-                }}
-              >
-                <div
-                  style={{
-                    width: "36px",
-                    height: "36px",
-                    borderRadius: "50%",
-                    background: "var(--color-accent-amber)",
-                    color: "var(--color-primary-navy)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontWeight: "bold",
-                    marginBottom: "14px"
-                  }}
-                >
-                  3
-                </div>
-                <h4 style={{ margin: "0 0 6px", fontSize: "16px", color: "var(--color-primary-navy)" }}>
-                  Approve Quote & Pay
-                </h4>
-                <p style={{ margin: 0, fontSize: "13px", color: "var(--color-text-secondary)", lineHeight: "1.4" }}>
-                  Review an itemized parts and labor quotation before work begins. Pay via Cash or Company UPI and get a digital service receipt.
-                </p>
-              </div>
+              ))}
             </div>
           </div>
         </section>
 
-        {/* Coverage Zones */}
-        <section style={{ maxWidth: "1000px", margin: "40px auto 0", padding: "0 20px", textAlign: "center" }}>
-          <h3 style={{ fontSize: "18px", color: "var(--color-primary-navy)", margin: "0 0 12px" }}>
+        {/* ==========================================================================
+            HYDERABAD COVERAGE ZONES
+            ========================================================================== */}
+        <section
+          style={{
+            maxWidth: "1000px",
+            margin: "48px auto 0",
+            padding: "0 24px",
+            textAlign: "center"
+          }}
+        >
+          <h3 style={{ fontSize: "18px", color: "var(--ink-900)", margin: "0 0 8px" }}>
             Operational Coverage Across Hyderabad
           </h3>
+          <p style={{ fontSize: "13.5px", color: "var(--ink-500)", margin: "0 0 16px" }}>
+            Dispatched from our distributed technician network across prime Hyderabad hubs.
+          </p>
           <div style={{ display: "flex", justifyContent: "center", gap: "8px", flexWrap: "wrap" }}>
             {coverageAreas.map(area => (
               <span
                 key={area}
-                style={{
-                  background: "#ffffff",
-                  border: "1px solid var(--color-border)",
-                  padding: "6px 14px",
-                  borderRadius: "20px",
-                  fontSize: "12px",
-                  fontWeight: 500,
-                  color: "var(--color-text)"
-                }}
+                className="city-pill"
+                style={{ fontSize: "12px", padding: "5px 12px" }}
               >
-                📍 {area}
+                <MapPin size={12} style={{ color: "var(--brand-blue)" }} />
+                <span>{area}</span>
               </span>
             ))}
           </div>
         </section>
       </main>
 
-      {/* Footer */}
+      {/* ==========================================================================
+          FOOTER
+          ========================================================================== */}
       <footer
         style={{
-          background: "var(--color-primary-navy)",
-          color: "#ffffff",
-          padding: "30px 20px 70px",
-          borderTop: "1px solid rgba(255,255,255,0.1)",
-          fontSize: "12px"
+          background: "var(--bg-card)",
+          borderTop: "1px solid var(--border-subtle)",
+          padding: "36px 24px 84px",
+          fontSize: "13px",
+          color: "var(--ink-500)"
         }}
       >
         <div
           style={{
-            maxWidth: "1100px",
+            maxWidth: "1240px",
             margin: "0 auto",
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
             flexWrap: "wrap",
-            gap: "16px"
+            gap: "20px"
           }}
         >
-          <div>
-            <div style={{ fontSize: "18px", fontWeight: "bold" }}>
-              fixmate<span style={{ color: "var(--color-accent-amber)" }}>✳</span>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+            <div className="brand-logo" style={{ fontSize: "18px" }}>
+              <span>fixmate</span>
+              <span className="brand-dot" />
             </div>
-            <div style={{ color: "#94A3B8", marginTop: "4px" }}>
-              Fixmate · Hyderabad, Telangana
-            </div>
+            <span>· Hyderabad, Telangana</span>
           </div>
 
-          <div style={{ color: "#94A3B8" }}>
-            Transparent on-demand roadside & home repairs · OpenStreetMap Contributors
+          <div>
+            Transparent on-demand roadside & home repairs · © OpenStreetMap contributors
           </div>
         </div>
       </footer>

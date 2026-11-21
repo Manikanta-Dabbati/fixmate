@@ -3,6 +3,7 @@
 import { Board } from "@/types";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { Award, CheckCircle2, XCircle, Users } from "lucide-react";
 
 interface AdminSkillReviewProps {
   board: Board;
@@ -15,28 +16,24 @@ export function AdminSkillReview({ board, onSend, busy = false }: AdminSkillRevi
   const nonAdminMembers = board.members.filter(m => m.role !== "ADMIN");
 
   return (
-    <div style={{ display: "grid", gap: "20px", marginBottom: "20px" }}>
+    <div style={{ display: "grid", gap: "20px", marginBottom: "24px" }}>
       {/* Pending Qualification Approvals */}
       <div
-        style={{
-          background: "#ffffff",
-          border: "1px solid var(--color-border)",
-          borderRadius: "10px",
-          padding: "16px"
-        }}
+        className="card"
+        style={{ padding: "20px" }}
       >
         <div
           style={{
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
-            marginBottom: "12px"
+            marginBottom: "16px"
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <span style={{ fontSize: "18px" }}>🎓</span>
-            <strong style={{ fontSize: "15px", color: "var(--color-primary-navy)" }}>
-              Technician Qualification Review
+          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+            <Award size={20} style={{ color: "var(--brand-blue)" }} />
+            <strong style={{ fontSize: "16px", color: "var(--ink-900)" }}>
+              Technician Qualification Reviews
             </strong>
           </div>
           <Badge variant={pending.length > 0 ? "pending" : "verified"}>
@@ -45,30 +42,30 @@ export function AdminSkillReview({ board, onSend, busy = false }: AdminSkillRevi
         </div>
 
         {pending.length === 0 ? (
-          <p style={{ fontSize: "13px", color: "var(--color-text-secondary)", margin: 0 }}>
-            No pending qualification requests. All technician skill profiles are up to date.
+          <p style={{ fontSize: "13.5px", color: "var(--ink-500)", margin: 0 }}>
+            No pending qualification requests. All technician capability profiles are verified and active.
           </p>
         ) : (
-          <div style={{ display: "grid", gap: "10px" }}>
+          <div style={{ display: "grid", gap: "12px" }}>
             {pending.map(ps => (
               <div
                 key={ps.id}
                 style={{
-                  background: "var(--color-surface)",
-                  border: "1px solid var(--color-border)",
-                  borderRadius: "8px",
-                  padding: "12px",
+                  background: "var(--bg-subtle)",
+                  border: "1px solid var(--border-subtle)",
+                  borderRadius: "var(--radius-sm)",
+                  padding: "14px 16px",
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "center",
                   flexWrap: "wrap",
-                  gap: "10px"
+                  gap: "12px"
                 }}
               >
                 <div>
-                  <strong style={{ fontSize: "14px" }}>{ps.technician_name}</strong>
-                  <div style={{ fontSize: "12px", color: "var(--color-text-secondary)", marginTop: "2px" }}>
-                    Requested: <strong>{ps.service}</strong> · {ps.wheels}-Wheeler
+                  <strong style={{ fontSize: "15px", color: "var(--ink-900)" }}>{ps.technician_name}</strong>
+                  <div style={{ fontSize: "13px", color: "var(--ink-600)", marginTop: "2px" }}>
+                    Requested Capability: <strong>{ps.service}</strong> · {ps.wheels}-Wheeler
                     {ps.tube ? " (Tube-type equipped)" : ""}
                   </div>
                 </div>
@@ -81,18 +78,21 @@ export function AdminSkillReview({ board, onSend, busy = false }: AdminSkillRevi
                     onClick={() =>
                       void onSend(`/admin/skills/${ps.id}/review`, { action: "approve" })
                     }
+                    icon={<CheckCircle2 size={14} />}
                   >
-                    ✓ Approve
+                    Approve Endorsement
                   </Button>
                   <Button
-                    variant="danger"
+                    variant="outline"
                     size="sm"
                     disabled={busy}
                     onClick={() =>
                       void onSend(`/admin/skills/${ps.id}/review`, { action: "reject" })
                     }
+                    style={{ color: "var(--status-danger)", borderColor: "var(--status-danger-border)" }}
+                    icon={<XCircle size={14} />}
                   >
-                    ✕ Reject
+                    Reject
                   </Button>
                 </div>
               </div>
@@ -101,55 +101,52 @@ export function AdminSkillReview({ board, onSend, busy = false }: AdminSkillRevi
         )}
       </div>
 
-      {/* Staff & Technician Access Management */}
+      {/* Technicians & Staff Directory */}
       <div
-        style={{
-          background: "#ffffff",
-          border: "1px solid var(--color-border)",
-          borderRadius: "10px",
-          padding: "16px"
-        }}
+        className="card"
+        style={{ padding: "20px" }}
       >
-        <div style={{ marginBottom: "12px" }}>
-          <strong style={{ fontSize: "15px", color: "var(--color-primary-navy)" }}>
-            Team Roles & Staff Permissions
-          </strong>
-          <p style={{ fontSize: "12px", color: "var(--color-text-secondary)", margin: "2px 0 0" }}>
-            Promote registered users to active technicians or revoke field dispatch authority.
-          </p>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            marginBottom: "16px"
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+            <Users size={20} style={{ color: "var(--brand-blue)" }} />
+            <strong style={{ fontSize: "16px", color: "var(--ink-900)" }}>
+              Registered Platform Personnel ({nonAdminMembers.length})
+            </strong>
+          </div>
         </div>
 
-        <div style={{ display: "grid", gap: "8px" }}>
+        <div style={{ display: "grid", gap: "10px" }}>
           {nonAdminMembers.map(m => (
             <div
               key={m.id}
               style={{
+                background: "var(--bg-subtle)",
+                border: "1px solid var(--border-subtle)",
+                borderRadius: "var(--radius-sm)",
+                padding: "12px 16px",
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
-                background: "var(--color-surface)",
-                padding: "10px 14px",
-                borderRadius: "6px",
-                fontSize: "13px"
+                flexWrap: "wrap",
+                gap: "10px"
               }}
             >
               <div>
-                <strong>{m.name}</strong> <span style={{ color: "var(--color-text-secondary)" }}>#{m.id}</span>
-                <div style={{ fontSize: "11px", color: "var(--color-text-secondary)" }}>
-                  Role: <Badge variant={m.role === "TECHNICIAN" ? "live" : "neutral"}>{m.role}</Badge>
+                <strong style={{ fontSize: "14px", color: "var(--ink-900)" }}>{m.name}</strong>
+                <div style={{ fontSize: "12px", color: "var(--ink-500)" }}>
+                  Subject ID: {m.subject || "internal"}
                 </div>
               </div>
-
-              <Button
-                variant={m.role === "CUSTOMER" ? "outline" : "danger"}
-                size="sm"
-                disabled={busy}
-                onClick={() =>
-                  void onSend(`/technicians/${m.id}`, undefined, m.role === "CUSTOMER" ? "POST" : "DELETE")
-                }
-              >
-                {m.role === "CUSTOMER" ? "+ Make Technician" : "Revoke Field Staff"}
-              </Button>
+              <Badge variant={m.role === "TECHNICIAN" ? "live" : "neutral"}>
+                {m.role}
+              </Badge>
             </div>
           ))}
         </div>

@@ -1,11 +1,11 @@
 import React from "react";
+import { Zap, Car, Wind, Tv, WashingMachine, Check, ArrowRight, ShieldCheck } from "lucide-react";
 
 export interface ServiceDefinition {
   name: string;
   category: "ROADSIDE" | "APPLIANCE" | "VEHICLE";
   tag: string;
-  icon: string;
-  iconColorClass: string;
+  icon: React.ElementType;
   description: string;
   pricingNote: string;
 }
@@ -14,48 +14,43 @@ export const SERVICES: ServiceDefinition[] = [
   {
     name: "Puncture assistance",
     category: "ROADSIDE",
-    tag: "Roadside Emergency",
-    icon: "🛞",
-    iconColorClass: "icon-amber",
-    description: "Rapid on-location puncture repair for 2-, 3-, and 4-wheelers anywhere in Hyderabad.",
-    pricingNote: "From ₹150 flat · No inspection charges",
+    tag: "Emergency Roadside",
+    icon: Zap,
+    description: "Rapid on-location tyre puncture repair for 2, 3, and 4-wheelers anywhere in Hyderabad.",
+    pricingNote: "From ₹150 flat · Direct GPS dispatch"
   },
   {
     name: "Vehicle repair",
     category: "VEHICLE",
     tag: "Doorstep Mechanic",
-    icon: "🔧",
-    iconColorClass: "icon-teal",
-    description: "Battery jumpstart, brake check, engine diagnostics & minor repairs at your spot.",
-    pricingNote: "Transparent diagnostics · Fee waived on quote approval",
+    icon: Car,
+    description: "Battery jumpstarts, brake adjustments, coolant leaks & on-site mechanical diagnosis.",
+    pricingNote: "Transparent diagnostics · Fee credited on quote approval"
   },
   {
     name: "AC repair",
     category: "APPLIANCE",
     tag: "Home Visit",
-    icon: "❄️",
-    iconColorClass: "icon-blue",
-    description: "Split & window AC servicing, gas refill, cooling issues, and compressor repair.",
-    pricingNote: "Certified technicians · Transparent itemized quote",
+    icon: Wind,
+    description: "Split & window AC servicing, refrigerant refill, cooling diagnostics, and compressor repair.",
+    pricingNote: "Certified technicians · Diagnostic fee waived on repair"
   },
   {
     name: "TV repair",
     category: "APPLIANCE",
     tag: "Home Visit",
-    icon: "📺",
-    iconColorClass: "icon-purple",
-    description: "LED, OLED, LCD display faults, motherboards, sound and power restoration.",
-    pricingNote: "Genuine parts · Upfront inspection credit",
+    icon: Tv,
+    description: "LED, OLED, display panel faults, motherboard power restoration, and audio diagnosis.",
+    pricingNote: "Genuine replacement parts · Diagnostic fee credited"
   },
   {
     name: "Washing machine repair",
     category: "APPLIANCE",
     tag: "Home Visit",
-    icon: "🧺",
-    iconColorClass: "icon-slate",
-    description: "Front & top load drum balancing, drainage pump replacement & motor overhauls.",
-    pricingNote: "Thorough testing · Waived diagnostic fee on repair",
-  },
+    icon: WashingMachine,
+    description: "Front & top load drum balancing, drainage pump replacement & motor fault diagnostics.",
+    pricingNote: "Thorough testing · Waived diagnostic fee on repair"
+  }
 ];
 
 interface ServiceSelectorProps {
@@ -65,66 +60,104 @@ interface ServiceSelectorProps {
 
 export const ServiceSelector: React.FC<ServiceSelectorProps> = ({
   selectedService,
-  onSelect,
+  onSelect
 }) => {
   return (
-    <section style={{ margin: "20px 0" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: "14px" }}>
+    <section style={{ margin: "24px 0" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: "16px" }}>
         <div>
-          <span className="eyebrow">Our Services</span>
-          <h2 style={{ fontSize: "20px", marginTop: "2px" }}>Choose a Repair Category</h2>
+          <span style={{ fontSize: "11.5px", fontWeight: 700, textTransform: "uppercase", color: "var(--brand-blue)", letterSpacing: "0.04em" }}>
+            Repair Catalog
+          </span>
+          <h2 style={{ fontSize: "20px", fontWeight: 700, color: "var(--ink-900)", marginTop: "2px" }}>
+            Choose a Repair Category
+          </h2>
         </div>
-        <span style={{ fontSize: "12px", color: "var(--slate-500)", fontWeight: 600 }}>Hyderabad Coverage</span>
+        <span style={{ fontSize: "12px", color: "var(--ink-500)", fontWeight: 600 }}>
+          Hyderabad Coverage
+        </span>
       </div>
 
-      <div style={{ display: "grid", gap: "10px" }}>
+      <div style={{ display: "grid", gap: "12px" }}>
         {SERVICES.map((s) => {
           const isSelected = selectedService === s.name;
+          const IconComp = s.icon;
           return (
             <div
               key={s.name}
-              className={`service-tile ${isSelected ? "card-highlight" : ""}`}
               onClick={() => onSelect(s.name)}
               role="button"
               tabIndex={0}
               onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") onSelect(s.name); }}
               style={{
                 cursor: "pointer",
-                borderColor: isSelected ? "var(--teal-600)" : undefined,
-                background: isSelected ? "var(--teal-50)" : "#ffffff"
+                padding: "16px 20px",
+                borderRadius: "var(--radius-md)",
+                background: isSelected ? "var(--brand-blue-subtle)" : "var(--bg-card)",
+                border: isSelected ? "2px solid var(--brand-blue)" : "1px solid var(--border-subtle)",
+                boxShadow: isSelected ? "var(--shadow-md)" : "var(--shadow-xs)",
+                display: "flex",
+                alignItems: "center",
+                gap: "16px",
+                transition: "all 0.15s ease"
               }}
             >
-              <div className={`service-tile-icon ${s.iconColorClass}`}>
-                {s.icon}
+              <div
+                style={{
+                  width: "42px",
+                  height: "42px",
+                  borderRadius: "10px",
+                  background: isSelected ? "var(--brand-blue)" : "var(--ink-100)",
+                  color: isSelected ? "#FFFFFF" : "var(--ink-700)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexShrink: 0
+                }}
+              >
+                <IconComp size={20} />
               </div>
 
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "2px" }}>
-                  <strong style={{ fontSize: "15px", color: "var(--navy-800)" }}>{s.name}</strong>
-                  <span style={{
-                    fontSize: "10px",
-                    fontWeight: 700,
-                    padding: "2px 6px",
-                    borderRadius: "4px",
-                    background: s.category === "ROADSIDE" ? "var(--amber-100)" : "var(--slate-100)",
-                    color: s.category === "ROADSIDE" ? "var(--amber-700)" : "var(--slate-700)"
-                  }}>
+                  <strong style={{ fontSize: "15px", color: "var(--ink-900)" }}>{s.name}</strong>
+                  <span
+                    style={{
+                      fontSize: "10.5px",
+                      fontWeight: 700,
+                      padding: "2px 7px",
+                      borderRadius: "var(--radius-pill)",
+                      background: s.category === "ROADSIDE" ? "var(--brand-lime)" : "var(--ink-100)",
+                      color: s.category === "ROADSIDE" ? "var(--brand-lime-ink)" : "var(--ink-700)"
+                    }}
+                  >
                     {s.tag}
                   </span>
                 </div>
 
-                <p style={{ fontSize: "12px", color: "var(--slate-500)", margin: "0 0 4px", lineHeight: 1.4 }}>
+                <p style={{ fontSize: "13px", color: "var(--ink-600)", margin: "0 0 6px", lineHeight: "1.4" }}>
                   {s.description}
                 </p>
 
-                <div style={{ fontSize: "11px", fontWeight: 600, color: "var(--teal-700)", display: "flex", alignItems: "center", gap: "4px" }}>
-                  <span>🏷️</span>
+                <div style={{ fontSize: "12px", fontWeight: 600, color: "var(--brand-blue)", display: "flex", alignItems: "center", gap: "5px" }}>
+                  <ShieldCheck size={13} />
                   <span>{s.pricingNote}</span>
                 </div>
               </div>
 
-              <div style={{ color: isSelected ? "var(--teal-600)" : "var(--slate-300)", fontSize: "18px", fontWeight: 700 }}>
-                {isSelected ? "●" : "→"}
+              <div
+                style={{
+                  width: "28px",
+                  height: "28px",
+                  borderRadius: "50%",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  background: isSelected ? "var(--brand-blue)" : "transparent",
+                  color: isSelected ? "#FFFFFF" : "var(--ink-400)"
+                }}
+              >
+                {isSelected ? <Check size={16} /> : <ArrowRight size={16} />}
               </div>
             </div>
           );

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { MapPin, User, ShieldCheck, Wrench, Sparkles, LogOut, Briefcase } from "lucide-react";
 
 interface NavbarProps {
   currentRole?: string;
@@ -12,65 +13,49 @@ interface NavbarProps {
 }
 
 export function Navbar({ currentRole, userName, onSignOut, busy = false }: NavbarProps) {
+  const isDev = process.env.NODE_ENV !== "production";
+
   return (
-    <header
-      style={{
-        background: "var(--color-primary-navy, #10243a)",
-        color: "#ffffff",
-        position: "sticky",
-        top: 0,
-        zIndex: 50,
-        boxShadow: "0 4px 14px rgba(0,0,0,0.15)",
-        borderBottom: "1px solid rgba(255,255,255,0.12)"
-      }}
-    >
-      <div
-        style={{
-          maxWidth: "1200px",
-          margin: "0 auto",
-          padding: "14px 20px",
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: "12px"
-        }}
-      >
-        {/* Brand & City */}
-        <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
-          <Link
-            href="/"
-            style={{
-              textDecoration: "none",
-              color: "#ffffff",
-              fontSize: "23px",
-              fontWeight: 800,
-              letterSpacing: "-0.6px",
-              display: "flex",
-              alignItems: "center",
-              gap: "2px"
-            }}
-          >
-            fixmate<span style={{ color: "var(--color-accent-amber)", fontSize: "24px", lineHeight: 1 }}>✳</span>
+    <header className="navbar-container">
+      <div className="navbar-inner">
+        {/* Brand & City Identification */}
+        <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
+          <Link href="/" className="brand-logo" aria-label="Fixmate Home">
+            <span>fixmate</span>
+            <span className="brand-dot" />
           </Link>
 
-          <span
-            style={{
-              color: "rgba(255,255,255,0.85)",
-              fontSize: "12px",
-              fontWeight: 600,
-              padding: "3px 10px",
-              background: "rgba(255,255,255,0.08)",
-              border: "1px solid rgba(255,255,255,0.16)",
-              borderRadius: "20px"
-            }}
-            className="navbar-city-pill"
-          >
-            📍 Hyderabad
-          </span>
+          <div className="city-pill navbar-city-pill" title="Current operational zone: Hyderabad">
+            <MapPin size={13} style={{ color: "var(--brand-blue)" }} />
+            <span>Hyderabad</span>
+          </div>
         </div>
 
-        {/* Navigation / Role / Profile */}
+        {/* Action & Role Area */}
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+          {isDev && (
+            <Link
+              href="/workspace?devPreview=true"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "5px",
+                fontSize: "12.5px",
+                fontWeight: 600,
+                color: "var(--ink-700)",
+                background: "var(--brand-lime-subtle)",
+                border: "1px solid var(--brand-lime)",
+                padding: "6px 12px",
+                borderRadius: "var(--radius-pill)",
+                transition: "all 0.15s ease"
+              }}
+              title="Open the interactive design preview and role testing harness"
+            >
+              <Sparkles size={14} style={{ color: "#4D7C0F" }} />
+              <span style={{ color: "#365314" }}>Demo Mode</span>
+            </Link>
+          )}
+
           {currentRole && currentRole !== "GUEST" && (
             <Badge
               variant={
@@ -80,18 +65,26 @@ export function Navbar({ currentRole, userName, onSignOut, busy = false }: Navba
                   ? "amber"
                   : "verified"
               }
-              style={{ fontWeight: 700, fontSize: "11px", letterSpacing: "0.03em" }}
+              icon={
+                currentRole === "TECHNICIAN" ? (
+                  <Wrench size={12} />
+                ) : currentRole === "ADMIN" ? (
+                  <ShieldCheck size={12} />
+                ) : (
+                  <User size={12} />
+                )
+              }
             >
-              {currentRole === "TECHNICIAN" ? "🛵 TECHNICIAN" : currentRole === "ADMIN" ? "⚙️ OPERATIONS" : "👤 CUSTOMER"}
+              {currentRole}
             </Badge>
           )}
 
           {userName && (
             <span
               style={{
-                fontSize: "13px",
+                fontSize: "13.5px",
                 fontWeight: 600,
-                color: "#ffffff"
+                color: "var(--ink-800)"
               }}
               className="navbar-user-name"
             >
@@ -102,19 +95,21 @@ export function Navbar({ currentRole, userName, onSignOut, busy = false }: Navba
           <Link
             href="/workspace"
             style={{
-              color: "#ffffff",
-              textDecoration: "none",
-              fontSize: "13px",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "6px",
+              color: "var(--ink-900)",
+              fontSize: "13.5px",
               fontWeight: 600,
-              padding: "7px 14px",
-              borderRadius: "8px",
-              background: "rgba(255,255,255,0.14)",
-              border: "1px solid rgba(255,255,255,0.22)",
-              transition: "all 0.15s ease",
-              boxShadow: "0 1px 3px rgba(0,0,0,0.1)"
+              padding: "8px 16px",
+              borderRadius: "var(--radius-sm)",
+              background: "var(--ink-100)",
+              border: "1px solid var(--border-subtle)",
+              transition: "background 0.15s ease"
             }}
           >
-            Workspace
+            <Briefcase size={14} style={{ color: "var(--brand-blue)" }} />
+            <span>Workspace</span>
           </Link>
 
           {onSignOut && (
@@ -123,7 +118,8 @@ export function Navbar({ currentRole, userName, onSignOut, busy = false }: Navba
               size="sm"
               disabled={busy}
               onClick={onSignOut}
-              style={{ color: "rgba(255,255,255,0.85)", fontSize: "12px", padding: "6px 10px" }}
+              icon={<LogOut size={14} />}
+              style={{ fontSize: "13px", padding: "6px 10px" }}
             >
               Sign out
             </Button>

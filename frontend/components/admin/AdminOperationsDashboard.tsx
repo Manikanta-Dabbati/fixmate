@@ -7,21 +7,41 @@ import { Button } from "@/components/ui/Button";
 import { AdminRecoveryQueue } from "./AdminRecoveryQueue";
 import { AdminSkillReview } from "./AdminSkillReview";
 import { AdminReconciliationView } from "./AdminReconciliationView";
+import {
+  Activity,
+  AlertTriangle,
+  Users,
+  DollarSign
+} from "lucide-react";
 
 interface AdminOperationsDashboardProps {
   board: Board;
   onAction: (job: Job, action: string, extra?: Record<string, unknown>) => Promise<boolean>;
   onSend: (path: string, body?: object, method?: string) => Promise<boolean>;
   busy?: boolean;
+  initialTab?: "ACTIVE" | "RECOVERY" | "STAFF" | "FINANCE";
 }
 
 export function AdminOperationsDashboard({
   board,
   onAction,
   onSend,
-  busy = false
+  busy = false,
+  initialTab
 }: AdminOperationsDashboardProps) {
-  const [activeTab, setActiveTab] = useState<"ACTIVE" | "RECOVERY" | "STAFF" | "FINANCE">("ACTIVE");
+  const [activeTab, setActiveTab] = useState<"ACTIVE" | "RECOVERY" | "STAFF" | "FINANCE">(() => {
+    if (initialTab) return initialTab;
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      const tabParam = sp.get("tab")?.toUpperCase();
+      if (tabParam === "RECOVERY" || tabParam === "STAFF" || tabParam === "FINANCE" || tabParam === "ACTIVE") {
+        return tabParam as "ACTIVE" | "RECOVERY" | "STAFF" | "FINANCE";
+      }
+    }
+    return "ACTIVE";
+  });
+  const [serviceFilter, setServiceFilter] = useState<string>("ALL");
+  const [statusFilter, setStatusFilter] = useState<string>("ALL");
 
   const technicians = board.members.filter(m => m.role === "TECHNICIAN");
   const delayedCount = board.delaysCount ?? board.jobs.filter(j => j.delay_alerted).length;
@@ -29,98 +49,120 @@ export function AdminOperationsDashboard({
   const unverifiedCount = board.unverifiedPaymentsCount ?? 0;
   const pendingSkillsCount = board.pendingSkills?.length ?? 0;
 
+  const filteredJobs = board.jobs.filter(j => {
+    if (serviceFilter !== "ALL" && j.service !== serviceFilter) return false;
+    if (statusFilter !== "ALL" && j.state !== statusFilter) return false;
+    return true;
+  });
+
   return (
-    <div>
+    <div style={{ paddingBottom: "40px" }}>
       {/* KPI Header Bar */}
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
-          gap: "12px",
-          marginBottom: "20px"
+          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gap: "14px",
+          marginBottom: "24px"
         }}
       >
         <div
-          style={{
-            background: "#ffffff",
-            padding: "14px",
-            borderRadius: "10px",
-            border: "1px solid var(--color-border)",
-            boxShadow: "0 2px 4px rgba(0,0,0,0.02)"
-          }}
+          className="card"
+          style={{ padding: "18px 20px" }}
         >
-          <small style={{ color: "var(--color-text-secondary)", fontSize: "11px" }}>
-            Active Dispatches
-          </small>
-          <div style={{ fontSize: "20px", fontWeight: "bold", color: "var(--color-primary-navy)", marginTop: "2px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <span style={{ color: "var(--ink-500)", fontSize: "12px", fontWeight: 600, textTransform: "uppercase" }}>
+              Active Jobs
+            </span>
+            <Activity size={16} style={{ color: "var(--brand-blue)" }} />
+          </div>
+          <div style={{ fontSize: "26px", fontWeight: 800, color: "var(--ink-900)", marginTop: "6px" }}>
             {board.jobs.filter(j => !["COMPLETED", "CANCELLED"].includes(j.state)).length}
           </div>
+          <div style={{ fontSize: "12px", color: "var(--ink-500)", marginTop: "4px" }}>
+            Total in system: {board.jobs.length}
+          </div>
         </div>
 
         <div
+          className="card"
           style={{
-            background: delayedCount > 0 ? "#FEF2F2" : "#ffffff",
-            padding: "14px",
-            borderRadius: "10px",
-            border: delayedCount > 0 ? "1px solid #FECACA" : "1px solid var(--color-border)",
-            boxShadow: "0 2px 4px rgba(0,0,0,0.02)"
+            padding: "18px 20px",
+            borderColor: delayedCount > 0 ? "var(--status-danger-border)" : undefined,
+            background: delayedCount > 0 ? "var(--status-danger-bg)" : "#FFFFFF"
           }}
         >
-          <small style={{ color: delayedCount > 0 ? "#991B1B" : "var(--color-text-secondary)", fontSize: "11px" }}>
-            Delay Alerts
-          </small>
-          <div style={{ fontSize: "20px", fontWeight: "bold", color: delayedCount > 0 ? "#DC2626" : "var(--color-primary-navy)", marginTop: "2px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <span style={{ color: delayedCount > 0 ? "var(--status-danger)" : "var(--ink-500)", fontSize: "12px", fontWeight: 600, textTransform: "uppercase" }}>
+              Delay Alerts
+            </span>
+            <AlertTriangle size={16} style={{ color: delayedCount > 0 ? "var(--status-danger)" : "var(--ink-400)" }} />
+          </div>
+          <div style={{ fontSize: "26px", fontWeight: 800, color: delayedCount > 0 ? "var(--status-danger)" : "var(--ink-900)", marginTop: "6px" }}>
             {delayedCount}
           </div>
-        </div>
-
-        <div
-          style={{
-            background: escalationsCount > 0 ? "#FFFBEB" : "#ffffff",
-            padding: "14px",
-            borderRadius: "10px",
-            border: escalationsCount > 0 ? "1px solid #FDE68A" : "1px solid var(--color-border)",
-            boxShadow: "0 2px 4px rgba(0,0,0,0.02)"
-          }}
-        >
-          <small style={{ color: escalationsCount > 0 ? "#92400E" : "var(--color-text-secondary)", fontSize: "11px" }}>
-            Unallocated Escalations
-          </small>
-          <div style={{ fontSize: "20px", fontWeight: "bold", color: escalationsCount > 0 ? "#D97706" : "var(--color-primary-navy)", marginTop: "2px" }}>
-            {escalationsCount}
+          <div style={{ fontSize: "12px", color: delayedCount > 0 ? "var(--status-danger)" : "var(--ink-500)", marginTop: "4px" }}>
+            Exceeded SLA thresholds
           </div>
         </div>
 
         <div
+          className="card"
           style={{
-            background: unverifiedCount > 0 ? "#FFFBEB" : "#ffffff",
-            padding: "14px",
-            borderRadius: "10px",
-            border: unverifiedCount > 0 ? "1px solid #FDE68A" : "1px solid var(--color-border)",
-            boxShadow: "0 2px 4px rgba(0,0,0,0.02)"
+            padding: "18px 20px",
+            borderColor: escalationsCount > 0 ? "var(--status-warning-border)" : undefined,
+            background: escalationsCount > 0 ? "var(--status-warning-bg)" : "#FFFFFF"
           }}
         >
-          <small style={{ color: unverifiedCount > 0 ? "#92400E" : "var(--color-text-secondary)", fontSize: "11px" }}>
-            Pending Reconciliations
-          </small>
-          <div style={{ fontSize: "20px", fontWeight: "bold", color: unverifiedCount > 0 ? "#D97706" : "var(--color-primary-navy)", marginTop: "2px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <span style={{ color: escalationsCount > 0 ? "#92400E" : "var(--ink-500)", fontSize: "12px", fontWeight: 600, textTransform: "uppercase" }}>
+              Unallocated Escalations
+            </span>
+            <AlertTriangle size={16} style={{ color: escalationsCount > 0 ? "#D97706" : "var(--ink-400)" }} />
+          </div>
+          <div style={{ fontSize: "26px", fontWeight: 800, color: escalationsCount > 0 ? "#D97706" : "var(--ink-900)", marginTop: "6px" }}>
+            {escalationsCount}
+          </div>
+          <div style={{ fontSize: "12px", color: escalationsCount > 0 ? "#92400E" : "var(--ink-500)", marginTop: "4px" }}>
+            No technician available
+          </div>
+        </div>
+
+        <div
+          className="card"
+          style={{
+            padding: "18px 20px",
+            borderColor: unverifiedCount > 0 ? "var(--brand-blue-border)" : undefined,
+            background: unverifiedCount > 0 ? "var(--brand-blue-subtle)" : "#FFFFFF"
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <span style={{ color: unverifiedCount > 0 ? "var(--brand-blue)" : "var(--ink-500)", fontSize: "12px", fontWeight: 600, textTransform: "uppercase" }}>
+              Pending Reconciliations
+            </span>
+            <DollarSign size={16} style={{ color: unverifiedCount > 0 ? "var(--brand-blue)" : "var(--ink-400)" }} />
+          </div>
+          <div style={{ fontSize: "26px", fontWeight: 800, color: unverifiedCount > 0 ? "var(--brand-blue)" : "var(--ink-900)", marginTop: "6px" }}>
             {unverifiedCount}
+          </div>
+          <div style={{ fontSize: "12px", color: unverifiedCount > 0 ? "var(--brand-blue)" : "var(--ink-500)", marginTop: "4px" }}>
+            Awaiting bank/cash check
           </div>
         </div>
       </div>
 
-      {/* Executive Admin Tabs Navigation */}
+      {/* Operations Console Tab Navigation */}
       <div
         role="tablist"
-        aria-label="Operations Management Sections"
+        aria-label="Operations Navigation"
         style={{
           display: "grid",
           gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
           gap: "8px",
-          background: "#F1F5F9",
+          background: "var(--ink-100)",
           padding: "6px",
-          borderRadius: "12px",
-          border: "1px solid var(--color-border, #e2e8f0)",
+          borderRadius: "var(--radius-md)",
+          border: "1px solid var(--border-subtle)",
           marginBottom: "24px"
         }}
       >
@@ -130,24 +172,24 @@ export function AdminOperationsDashboard({
           aria-selected={activeTab === "ACTIVE"}
           onClick={() => setActiveTab("ACTIVE")}
           style={{
-            padding: "10px 14px",
-            borderRadius: "8px",
-            border: activeTab === "ACTIVE" ? "1px solid #10243a" : "1px solid transparent",
-            background: activeTab === "ACTIVE" ? "#10243a" : "#ffffff",
-            color: activeTab === "ACTIVE" ? "#ffffff" : "#0f172a",
+            padding: "10px 16px",
+            borderRadius: "var(--radius-sm)",
+            border: activeTab === "ACTIVE" ? "1px solid var(--border-subtle)" : "1px solid transparent",
+            background: activeTab === "ACTIVE" ? "#FFFFFF" : "transparent",
+            color: activeTab === "ACTIVE" ? "var(--ink-900)" : "var(--ink-600)",
             fontWeight: 700,
-            fontSize: "13px",
+            fontSize: "13.5px",
             cursor: "pointer",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
             gap: "8px",
-            boxShadow: activeTab === "ACTIVE" ? "0 2px 8px rgba(16, 36, 58, 0.25)" : "none",
+            boxShadow: activeTab === "ACTIVE" ? "var(--shadow-xs)" : "none",
             transition: "all 0.15s ease"
           }}
         >
-          <span>📡</span>
-          <span>Active Operations ({board.jobs.length})</span>
+          <Activity size={16} style={{ color: activeTab === "ACTIVE" ? "var(--brand-blue)" : "inherit" }} />
+          <span>Active Bookings ({board.jobs.length})</span>
         </button>
 
         <button
@@ -156,38 +198,24 @@ export function AdminOperationsDashboard({
           aria-selected={activeTab === "RECOVERY"}
           onClick={() => setActiveTab("RECOVERY")}
           style={{
-            padding: "10px 14px",
-            borderRadius: "8px",
-            border: activeTab === "RECOVERY" ? "1px solid #10243a" : "1px solid transparent",
-            background: activeTab === "RECOVERY" ? "#10243a" : "#ffffff",
-            color: activeTab === "RECOVERY" ? "#ffffff" : "#0f172a",
+            padding: "10px 16px",
+            borderRadius: "var(--radius-sm)",
+            border: activeTab === "RECOVERY" ? "1px solid var(--border-subtle)" : "1px solid transparent",
+            background: activeTab === "RECOVERY" ? "#FFFFFF" : "transparent",
+            color: activeTab === "RECOVERY" ? "var(--ink-900)" : "var(--ink-600)",
             fontWeight: 700,
-            fontSize: "13px",
+            fontSize: "13.5px",
             cursor: "pointer",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
             gap: "8px",
-            boxShadow: activeTab === "RECOVERY" ? "0 2px 8px rgba(16, 36, 58, 0.25)" : "none",
+            boxShadow: activeTab === "RECOVERY" ? "var(--shadow-xs)" : "none",
             transition: "all 0.15s ease"
           }}
         >
-          <span>🚨</span>
-          <span>Delay Recovery</span>
-          {delayedCount > 0 && (
-            <span
-              style={{
-                background: "#DC2626",
-                color: "white",
-                padding: "2px 7px",
-                borderRadius: "10px",
-                fontSize: "11px",
-                fontWeight: 800
-              }}
-            >
-              {delayedCount}
-            </span>
-          )}
+          <AlertTriangle size={16} style={{ color: delayedCount > 0 ? "var(--status-danger)" : "inherit" }} />
+          <span>Recovery Queue ({delayedCount})</span>
         </button>
 
         <button
@@ -196,38 +224,24 @@ export function AdminOperationsDashboard({
           aria-selected={activeTab === "STAFF"}
           onClick={() => setActiveTab("STAFF")}
           style={{
-            padding: "10px 14px",
-            borderRadius: "8px",
-            border: activeTab === "STAFF" ? "1px solid #10243a" : "1px solid transparent",
-            background: activeTab === "STAFF" ? "#10243a" : "#ffffff",
-            color: activeTab === "STAFF" ? "#ffffff" : "#0f172a",
+            padding: "10px 16px",
+            borderRadius: "var(--radius-sm)",
+            border: activeTab === "STAFF" ? "1px solid var(--border-subtle)" : "1px solid transparent",
+            background: activeTab === "STAFF" ? "#FFFFFF" : "transparent",
+            color: activeTab === "STAFF" ? "var(--ink-900)" : "var(--ink-600)",
             fontWeight: 700,
-            fontSize: "13px",
+            fontSize: "13.5px",
             cursor: "pointer",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
             gap: "8px",
-            boxShadow: activeTab === "STAFF" ? "0 2px 8px rgba(16, 36, 58, 0.25)" : "none",
+            boxShadow: activeTab === "STAFF" ? "var(--shadow-xs)" : "none",
             transition: "all 0.15s ease"
           }}
         >
-          <span>🎓</span>
-          <span>Staff & Skills</span>
-          {pendingSkillsCount > 0 && (
-            <span
-              style={{
-                background: "var(--color-accent-amber)",
-                color: "var(--color-primary-navy)",
-                padding: "2px 7px",
-                borderRadius: "10px",
-                fontSize: "11px",
-                fontWeight: 800
-              }}
-            >
-              {pendingSkillsCount}
-            </span>
-          )}
+          <Users size={16} style={{ color: pendingSkillsCount > 0 ? "#D97706" : "inherit" }} />
+          <span>Technicians ({technicians.length})</span>
         </button>
 
         <button
@@ -236,42 +250,192 @@ export function AdminOperationsDashboard({
           aria-selected={activeTab === "FINANCE"}
           onClick={() => setActiveTab("FINANCE")}
           style={{
-            padding: "10px 14px",
-            borderRadius: "8px",
-            border: activeTab === "FINANCE" ? "1px solid #10243a" : "1px solid transparent",
-            background: activeTab === "FINANCE" ? "#10243a" : "#ffffff",
-            color: activeTab === "FINANCE" ? "#ffffff" : "#0f172a",
+            padding: "10px 16px",
+            borderRadius: "var(--radius-sm)",
+            border: activeTab === "FINANCE" ? "1px solid var(--border-subtle)" : "1px solid transparent",
+            background: activeTab === "FINANCE" ? "#FFFFFF" : "transparent",
+            color: activeTab === "FINANCE" ? "var(--ink-900)" : "var(--ink-600)",
             fontWeight: 700,
-            fontSize: "13px",
+            fontSize: "13.5px",
             cursor: "pointer",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
             gap: "8px",
-            boxShadow: activeTab === "FINANCE" ? "0 2px 8px rgba(16, 36, 58, 0.25)" : "none",
+            boxShadow: activeTab === "FINANCE" ? "var(--shadow-xs)" : "none",
             transition: "all 0.15s ease"
           }}
         >
-          <span>💳</span>
-          <span>Financial Reconciliation</span>
-          {unverifiedCount > 0 && (
-            <span
-              style={{
-                background: "#D97706",
-                color: "white",
-                padding: "2px 7px",
-                borderRadius: "10px",
-                fontSize: "11px",
-                fontWeight: 800
-              }}
-            >
-              {unverifiedCount}
-            </span>
-          )}
+          <DollarSign size={16} style={{ color: unverifiedCount > 0 ? "var(--brand-blue)" : "inherit" }} />
+          <span>Reconciliation ({unverifiedCount})</span>
         </button>
       </div>
 
-      {/* Tab Panels */}
+      {/* TAB 1: ACTIVE OPERATIONS */}
+      {activeTab === "ACTIVE" && (
+        <div>
+          {/* Filters Bar */}
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: "12px",
+              marginBottom: "16px"
+            }}
+          >
+            <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" }}>
+              <select
+                className="select"
+                value={serviceFilter}
+                onChange={e => setServiceFilter(e.target.value)}
+                style={{ minHeight: "38px", padding: "6px 12px", fontSize: "13px" }}
+              >
+                <option value="ALL">All Service Categories</option>
+                {board.services.map(s => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+
+              <select
+                className="select"
+                value={statusFilter}
+                onChange={e => setStatusFilter(e.target.value)}
+                style={{ minHeight: "38px", padding: "6px 12px", fontSize: "13px" }}
+              >
+                <option value="ALL">All Statuses</option>
+                <option value="ENROUTE">En Route</option>
+                <option value="ARRIVED">Arrived</option>
+                <option value="QUOTED">Quoted</option>
+                <option value="WORKING">Working</option>
+                <option value="COMPLETED">Completed</option>
+                <option value="SCHEDULED">Scheduled</option>
+                <option value="UNAVAILABLE">Unavailable</option>
+              </select>
+            </div>
+
+            <span style={{ fontSize: "13px", color: "var(--ink-500)" }}>
+              Showing {filteredJobs.length} of {board.jobs.length} records
+            </span>
+          </div>
+
+          {/* Bookings List / Cards */}
+          <div style={{ display: "grid", gap: "12px" }}>
+            {filteredJobs.length === 0 ? (
+              <div
+                style={{
+                  background: "var(--bg-subtle)",
+                  border: "1px solid var(--border-subtle)",
+                  borderRadius: "var(--radius-md)",
+                  padding: "36px 20px",
+                  textAlign: "center",
+                  color: "var(--ink-500)",
+                  fontSize: "13.5px"
+                }}
+              >
+                No bookings match the selected filters.
+              </div>
+            ) : (
+              filteredJobs.map(job => (
+                <div
+                  key={job.id}
+                  style={{
+                    background: "#FFFFFF",
+                    border: job.delay_alerted ? "1.5px solid var(--status-danger-border)" : "1px solid var(--border-subtle)",
+                    borderRadius: "var(--radius-md)",
+                    padding: "16px 20px",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: "14px",
+                    boxShadow: "var(--shadow-xs)"
+                  }}
+                >
+                  <div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "4px" }}>
+                      <strong style={{ fontSize: "15px", color: "var(--ink-900)" }}>
+                        {job.service}
+                      </strong>
+                      <span style={{ fontFamily: "var(--font-mono)", fontSize: "12px", color: "var(--ink-500)" }}>
+                        #{job.id.slice(0, 10)}
+                      </span>
+                      <Badge
+                        variant={
+                          job.state === "COMPLETED"
+                            ? "verified"
+                            : job.state === "ENROUTE"
+                            ? "live"
+                            : job.state === "CANCELLED" || job.state === "UNAVAILABLE"
+                            ? "danger"
+                            : "pending"
+                        }
+                      >
+                        {job.state}
+                      </Badge>
+                      {job.delay_alerted && (
+                        <Badge variant="danger">DELAY BREACH</Badge>
+                      )}
+                    </div>
+
+                    <div style={{ fontSize: "12.5px", color: "var(--ink-600)" }}>
+                      {job.address} · Assigned: <strong>{job.technician_name || "Unassigned"}</strong>
+                    </div>
+
+                    <div style={{ fontSize: "12px", color: "var(--ink-500)", marginTop: "2px" }}>
+                      Issue: {job.issue}
+                    </div>
+                  </div>
+
+                  <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                    {job.quote != null ? (
+                      <div style={{ textAlign: "right" }}>
+                        <div style={{ fontSize: "14.5px", fontWeight: 800, color: "var(--ink-900)" }}>
+                          ₹{job.quote}
+                        </div>
+                        <small style={{ color: "var(--ink-500)" }}>Quotation</small>
+                      </div>
+                    ) : job.price != null ? (
+                      <div style={{ textAlign: "right" }}>
+                        <div style={{ fontSize: "14.5px", fontWeight: 800, color: "var(--ink-900)" }}>
+                          ₹{job.price}
+                        </div>
+                        <small style={{ color: "var(--ink-500)" }}>Roadside Rate</small>
+                      </div>
+                    ) : null}
+
+                    {/* Contextual Reassign / Actions */}
+                    {job.state === "UNAVAILABLE" && (
+                      <Button
+                        variant="amber"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => void onAction(job, "retry")}
+                      >
+                        Retry Dispatch
+                      </Button>
+                    )}
+
+                    {job.delay_alerted && (
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => void onAction(job, "replace")}
+                      >
+                        Reassign Tech
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: RECOVERY QUEUE */}
       {activeTab === "RECOVERY" && (
         <AdminRecoveryQueue
           jobs={board.jobs}
@@ -281,149 +445,20 @@ export function AdminOperationsDashboard({
         />
       )}
 
+      {/* TAB 3: STAFF & QUALIFICATIONS */}
       {activeTab === "STAFF" && (
-        <AdminSkillReview board={board} onSend={onSend} busy={busy} />
+        <AdminSkillReview
+          board={board}
+          onSend={onSend}
+          busy={busy}
+        />
       )}
 
+      {/* TAB 4: RECONCILIATION */}
       {activeTab === "FINANCE" && (
-        <AdminReconciliationView csrf={board.csrf} />
-      )}
-
-      {activeTab === "ACTIVE" && (
-        <div>
-          {board.jobs.length === 0 ? (
-            <div
-              style={{
-                background: "#ffffff",
-                border: "1px solid var(--color-border)",
-                borderRadius: "10px",
-                padding: "30px",
-                textAlign: "center",
-                color: "var(--color-text-secondary)"
-              }}
-            >
-              No active bookings found in the operational system.
-            </div>
-          ) : (
-            <div style={{ display: "grid", gap: "14px" }}>
-              {board.jobs.map(j => (
-                <article
-                  key={j.id}
-                  style={{
-                    background: "#ffffff",
-                    border: "1px solid var(--color-border)",
-                    borderRadius: "10px",
-                    padding: "16px",
-                    boxShadow: "0 2px 4px rgba(0,0,0,0.02)"
-                  }}
-                >
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "flex-start",
-                      flexWrap: "wrap",
-                      gap: "8px",
-                      marginBottom: "10px"
-                    }}
-                  >
-                    <div>
-                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                        <strong style={{ fontSize: "16px", color: "var(--color-primary-navy)" }}>
-                          {j.service}
-                        </strong>
-                        <Badge
-                          variant={
-                            j.state === "COMPLETED"
-                              ? "verified"
-                              : j.state === "ENROUTE"
-                              ? "live"
-                              : j.state === "CANCELLED"
-                              ? "danger"
-                              : "pending"
-                          }
-                        >
-                          {j.state}
-                        </Badge>
-                      </div>
-                      <div style={{ fontSize: "12px", color: "var(--color-text-secondary)", marginTop: "2px" }}>
-                        ID: <span style={{ fontFamily: "monospace" }}>{j.id}</span> · Location: {j.address}
-                      </div>
-                    </div>
-
-                    <div style={{ textAlign: "right", fontSize: "13px" }}>
-                      <span style={{ color: "var(--color-text-secondary)" }}>Tech: </span>
-                      <strong>{j.technician_name || "Unassigned"}</strong>
-                    </div>
-                  </div>
-
-                  <p style={{ fontSize: "13px", color: "var(--color-text)", margin: "0 0 10px" }}>
-                    {j.issue}
-                  </p>
-
-                  {/* Manual Assignment Form if REQUESTED */}
-                  {j.state === "REQUESTED" && (
-                    <form
-                      onSubmit={e => {
-                        e.preventDefault();
-                        const techId = Number(new FormData(e.currentTarget).get("tech"));
-                        void onAction(j, "assign", { technician: techId });
-                      }}
-                      style={{
-                        background: "var(--color-surface)",
-                        padding: "10px 12px",
-                        borderRadius: "8px",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "10px",
-                        flexWrap: "wrap",
-                        marginTop: "10px"
-                      }}
-                    >
-                      <label style={{ fontSize: "12px", fontWeight: 600 }}>Manual Dispatch:</label>
-                      <select
-                        required
-                        name="tech"
-                        defaultValue=""
-                        style={{
-                          padding: "6px 10px",
-                          borderRadius: "6px",
-                          border: "1px solid var(--color-border)",
-                          fontSize: "12px",
-                          flex: 1,
-                          minWidth: "160px"
-                        }}
-                      >
-                        <option value="">Select available technician</option>
-                        {technicians.map(t => (
-                          <option key={t.id} value={t.id}>
-                            {t.name} (#{t.id})
-                          </option>
-                        ))}
-                      </select>
-                      <Button variant="primary" size="sm" type="submit" disabled={busy}>
-                        Assign Now
-                      </Button>
-                    </form>
-                  )}
-
-                  {j.state === "UNAVAILABLE" && (
-                    <div style={{ marginTop: "10px" }}>
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => void onSend(`/admin/bookings/${j.id}/redispatch`)}
-                      >
-                        🔄 Retry Auto-Dispatch
-                      </Button>
-                    </div>
-                  )}
-                </article>
-              ))}
-            </div>
-          )}
-        </div>
+        <AdminReconciliationView
+          csrf={board.csrf}
+        />
       )}
     </div>
   );

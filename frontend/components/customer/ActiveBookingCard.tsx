@@ -10,6 +10,14 @@ import { CustomerQuoteReview } from "./CustomerQuoteReview";
 import { PaymentPanel } from "./PaymentPanel";
 import { InBookingChatModal } from "./InBookingChatModal";
 import { DigitalReceiptModal } from "./DigitalReceiptModal";
+import {
+  MessageSquare,
+  AlertTriangle,
+  CheckCircle2,
+  Camera,
+  Receipt,
+  XCircle
+} from "lucide-react";
 
 interface ActiveBookingCardProps {
   job: Job;
@@ -31,7 +39,13 @@ export function ActiveBookingCard({
   apiPrefix = "/api/v1/work"
 }: ActiveBookingCardProps) {
   const [chatOpen, setChatOpen] = useState(false);
-  const [receiptOpen, setReceiptOpen] = useState(false);
+  const [receiptOpen, setReceiptOpen] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      return sp.get("receipt") === "open";
+    }
+    return false;
+  });
   const [tracking, setTracking] = useState<TrackingData | null>(null);
   const [trackError, setTrackError] = useState("");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -52,7 +66,7 @@ export function ActiveBookingCard({
           setTrackError("");
         }
       } catch {
-        if (active) setTrackError("Live tracking temporarily unavailable.");
+        if (active) setTrackError("Live tracking signal calibrating…");
       }
     };
     void fetchTracking();
@@ -109,14 +123,12 @@ export function ActiveBookingCard({
 
   return (
     <article
-      className="active-booking-card"
+      className="card"
       style={{
-        background: "#ffffff",
-        border: "1px solid var(--color-border)",
-        borderRadius: "12px",
-        padding: "20px",
-        marginBottom: "20px",
-        boxShadow: "0 2px 8px rgba(0,0,0,0.04)"
+        padding: "24px",
+        marginBottom: "24px",
+        border: "1px solid var(--border-subtle)",
+        borderRadius: "var(--radius-lg)"
       }}
     >
       {/* Header with Title & Chat */}
@@ -126,13 +138,13 @@ export function ActiveBookingCard({
           justifyContent: "space-between",
           alignItems: "flex-start",
           flexWrap: "wrap",
-          gap: "10px",
-          marginBottom: "16px"
+          gap: "12px",
+          marginBottom: "18px"
         }}
       >
         <div>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
-            <h3 style={{ margin: 0, fontSize: "18px", color: "var(--color-primary-navy)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "4px" }}>
+            <h3 style={{ margin: 0, fontSize: "19px", fontWeight: 700, color: "var(--ink-900)" }}>
               {job.service}
             </h3>
             <Badge
@@ -149,8 +161,8 @@ export function ActiveBookingCard({
               {job.state.replace("_", " ")}
             </Badge>
           </div>
-          <div style={{ fontSize: "12px", color: "var(--color-text-secondary)" }}>
-            Booking ID: <span style={{ fontFamily: "monospace" }}>{job.id.slice(0, 8)}…</span>
+          <div style={{ fontSize: "12.5px", color: "var(--ink-500)" }}>
+            Booking ID: <span style={{ fontFamily: "var(--font-mono)", color: "var(--ink-700)" }}>{job.id}</span>
           </div>
         </div>
 
@@ -159,15 +171,15 @@ export function ActiveBookingCard({
             variant="outline"
             size="sm"
             onClick={() => setChatOpen(true)}
-            style={{ display: "flex", alignItems: "center", gap: "6px" }}
+            icon={<MessageSquare size={14} />}
           >
-            <span>💬</span> Message
+            Chat with Specialist
           </Button>
         </div>
       </div>
 
       {/* Visual Status Stepper */}
-      <div style={{ margin: "14px 0 20px" }}>
+      <div style={{ margin: "16px 0 24px" }}>
         <StatusStepper currentState={job.state} />
       </div>
 
@@ -175,32 +187,31 @@ export function ActiveBookingCard({
       {job.delay_alerted && (
         <div
           style={{
-            background: "#FEF2F2",
-            border: "1px solid #FECACA",
-            borderLeft: "5px solid #EF4444",
-            borderRadius: "8px",
-            padding: "14px",
-            marginBottom: "16px"
+            background: "var(--status-danger-bg)",
+            border: "1px solid var(--status-danger-border)",
+            borderLeft: "4px solid var(--status-danger)",
+            borderRadius: "var(--radius-sm)",
+            padding: "16px",
+            marginBottom: "20px"
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
-            <span style={{ fontSize: "18px" }}>⚠️</span>
-            <strong style={{ color: "#991B1B", fontSize: "14px" }}>
+            <AlertTriangle size={18} style={{ color: "var(--status-danger)" }} />
+            <strong style={{ color: "#991B1B", fontSize: "14.5px" }}>
               Technician Running Behind Schedule
             </strong>
           </div>
-          <p style={{ fontSize: "13px", color: "#7F1D1D", margin: "0 0 12px", lineHeight: "1.4" }}>
-            Your service is taking longer than expected to begin. Choose how you would like to
-            proceed:
+          <p style={{ fontSize: "13.5px", color: "#7F1D1D", margin: "0 0 14px", lineHeight: "1.45" }}>
+            Your service specialist is experiencing traffic delays in Hyderabad. You have full control over how you want to proceed:
           </p>
-          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
             <Button
               variant="secondary"
               size="sm"
               disabled={busy}
               onClick={() => void onAction(job, "wait")}
             >
-              Wait for technician
+              Wait for Specialist
             </Button>
             <Button
               variant="primary"
@@ -208,20 +219,18 @@ export function ActiveBookingCard({
               disabled={busy}
               onClick={() => void onAction(job, "replace")}
             >
-              Find another technician
+              Reassign Nearest Specialist
             </Button>
             <Button
               variant="danger"
               size="sm"
               disabled={busy}
               onClick={() => {
-                const reason =
-                  window.prompt("Reason for cancellation:", "Technician delayed") ||
-                  "Technician delayed";
+                const reason = window.prompt("Reason for cancellation:", "Technician delayed") || "Technician delayed";
                 void onAction(job, "cancel", { reason });
               }}
             >
-              Cancel booking (Free)
+              Cancel Free of Charge
             </Button>
           </div>
         </div>
@@ -231,11 +240,11 @@ export function ActiveBookingCard({
       {isEnRoute && (
         <div
           style={{
-            background: "var(--color-surface)",
-            border: "1px solid var(--color-border)",
-            borderRadius: "10px",
-            padding: "14px",
-            marginBottom: "16px"
+            background: "var(--bg-subtle)",
+            border: "1px solid var(--border-subtle)",
+            borderRadius: "var(--radius-md)",
+            padding: "16px",
+            marginBottom: "20px"
           }}
         >
           <div
@@ -243,36 +252,36 @@ export function ActiveBookingCard({
               display: "flex",
               justifyContent: "space-between",
               alignItems: "center",
-              marginBottom: "10px"
+              marginBottom: "12px"
             }}
           >
             <div>
-              <strong style={{ fontSize: "14px", color: "var(--color-primary-navy)" }}>
+              <strong style={{ fontSize: "14.5px", color: "var(--ink-900)" }}>
                 Live GPS Arrival Tracking
               </strong>
-              <div style={{ fontSize: "12px", color: "var(--color-text-secondary)" }}>
-                Technician: <strong>{techName}</strong>
+              <div style={{ fontSize: "12.5px", color: "var(--ink-600)" }}>
+                Specialist: <strong>{techName}</strong>
               </div>
             </div>
             <Badge variant={isStale ? "stale" : "live"}>
-              {isStale ? "Signal weak / location stale" : "● Live GPS"}
+              {isStale ? "Signal weak / location stale" : "Live GPS Active"}
             </Badge>
           </div>
 
           {trackError ? (
-            <p style={{ fontSize: "12px", color: "#DC2626" }}>{trackError}</p>
+            <p style={{ fontSize: "12.5px", color: "var(--status-danger)" }}>{trackError}</p>
           ) : (
             <>
-              <div style={{ display: "flex", gap: "16px", marginBottom: "10px", fontSize: "13px" }}>
+              <div style={{ display: "flex", gap: "20px", marginBottom: "12px", fontSize: "13.5px" }}>
                 {distKm != null && (
                   <div>
-                    <span style={{ color: "var(--color-text-secondary)" }}>Distance: </span>
-                    <strong>~{distKm} km</strong>
+                    <span style={{ color: "var(--ink-500)" }}>Distance: </span>
+                    <strong style={{ color: "var(--ink-900)" }}>~{distKm} km</strong>
                   </div>
                 )}
                 <div>
-                  <span style={{ color: "var(--color-text-secondary)" }}>ETA: </span>
-                  <strong>
+                  <span style={{ color: "var(--ink-500)" }}>Estimated Arrival: </span>
+                  <strong style={{ color: "var(--brand-blue)" }}>
                     {tracking?.etaMinutes != null && tracking.etaMinutes >= 0
                       ? `~${tracking.etaMinutes} mins`
                       : tracking?.eta || "En route"}
@@ -294,9 +303,9 @@ export function ActiveBookingCard({
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "center",
-                  marginTop: "6px",
-                  fontSize: "11px",
-                  color: "var(--color-text-secondary)"
+                  marginTop: "8px",
+                  fontSize: "11.5px",
+                  color: "var(--ink-500)"
                 }}
               >
                 <span>
@@ -305,11 +314,11 @@ export function ActiveBookingCard({
                     : "Connecting to GPS..."}
                 </span>
                 <span>
-                  <span style={{ color: isStale ? "#F2A34A" : "#10243A", fontWeight: "bold" }}>
-                    🛵 Technician
+                  <span style={{ color: "var(--brand-blue)", fontWeight: 700 }}>
+                    ● Technician
                   </span>{" "}
                   &nbsp;|&nbsp;{" "}
-                  <span style={{ color: "var(--color-primary-teal)", fontWeight: "bold" }}>
+                  <span style={{ color: "var(--ink-900)", fontWeight: 700 }}>
                     ⚑ Destination
                   </span>
                 </span>
@@ -337,42 +346,57 @@ export function ActiveBookingCard({
         style={{
           display: "grid",
           gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-          gap: "10px",
-          fontSize: "13px",
-          background: "var(--color-surface)",
-          padding: "12px",
-          borderRadius: "8px",
-          marginBottom: "14px"
+          gap: "14px",
+          fontSize: "13.5px",
+          background: "var(--bg-subtle)",
+          padding: "16px",
+          borderRadius: "var(--radius-md)",
+          border: "1px solid var(--border-subtle)",
+          marginBottom: "18px"
         }}
       >
         <div>
-          <strong style={{ color: "var(--color-text-secondary)" }}>Problem Description:</strong>
-          <div style={{ marginTop: "2px" }}>{job.issue}</div>
+          <span style={{ color: "var(--ink-500)", display: "block", fontSize: "12px", marginBottom: "2px" }}>
+            Problem Description
+          </span>
+          <div style={{ color: "var(--ink-900)", fontWeight: 500 }}>{job.issue}</div>
         </div>
+
         <div>
-          <strong style={{ color: "var(--color-text-secondary)" }}>Address & Landmark:</strong>
-          <div style={{ marginTop: "2px" }}>{job.address}</div>
+          <span style={{ color: "var(--ink-500)", display: "block", fontSize: "12px", marginBottom: "2px" }}>
+            Service Address & Landmark
+          </span>
+          <div style={{ color: "var(--ink-900)", fontWeight: 500 }}>{job.address}</div>
         </div>
+
         {job.technician_name && job.state !== "OFFERED" && (
           <div>
-            <strong style={{ color: "var(--color-text-secondary)" }}>Assigned Technician:</strong>
-            <div style={{ marginTop: "2px" }}>{job.technician_name}</div>
+            <span style={{ color: "var(--ink-500)", display: "block", fontSize: "12px", marginBottom: "2px" }}>
+              Assigned Specialist
+            </span>
+            <div style={{ color: "var(--ink-900)", fontWeight: 600 }}>{job.technician_name}</div>
           </div>
         )}
+
         {job.preferred && (
           <div>
-            <strong style={{ color: "var(--color-text-secondary)" }}>Preferred Visit:</strong>
-            <div style={{ marginTop: "2px" }}>{new Date(job.preferred).toLocaleString()}</div>
+            <span style={{ color: "var(--ink-500)", display: "block", fontSize: "12px", marginBottom: "2px" }}>
+              Preferred Appointment
+            </span>
+            <div style={{ color: "var(--ink-900)", fontWeight: 500 }}>{new Date(job.preferred).toLocaleString()}</div>
           </div>
         )}
+
         {job.inspection_fee != null && (
           <div>
-            <strong style={{ color: "var(--color-text-secondary)" }}>Diagnostic Inspection:</strong>
-            <div style={{ marginTop: "2px" }}>
+            <span style={{ color: "var(--ink-500)", display: "block", fontSize: "12px", marginBottom: "2px" }}>
+              Diagnostic Inspection Fee
+            </span>
+            <div style={{ color: "var(--ink-900)", fontWeight: 600 }}>
               ₹{job.inspection_fee}{" "}
               {job.inspection_fee_waived ? (
-                <span style={{ color: "#166534", fontWeight: 600 }}>
-                  (Waived on repair approval)
+                <span style={{ color: "var(--status-success)", fontWeight: 600 }}>
+                  (Credited toward repair bill)
                 </span>
               ) : null}
             </div>
@@ -380,45 +404,46 @@ export function ActiveBookingCard({
         )}
       </div>
 
-      {/* Photos */}
+      {/* Issue Photo Attachment */}
       {job.has_photo && (
-        <div style={{ marginBottom: "14px" }}>
+        <div style={{ marginBottom: "16px" }}>
           <a
             href={`${apiPrefix}/bookings/${job.id}/photo`}
             target="_blank"
             rel="noreferrer"
             style={{
-              fontSize: "12px",
-              color: "var(--color-primary-teal)",
-              textDecoration: "underline",
+              fontSize: "13px",
+              color: "var(--brand-blue)",
+              fontWeight: 600,
               display: "inline-flex",
               alignItems: "center",
-              gap: "4px"
+              gap: "6px"
             }}
           >
-            📷 View attached issue photo
+            <Camera size={15} />
+            <span>View Attached Diagnostic Photo</span>
           </a>
         </div>
       )}
 
       {["REQUESTED", "OFFERED", "ASSIGNED", "SCHEDULED", "ARRIVED"].includes(job.state) && (
-        <details style={{ marginBottom: "14px", fontSize: "12px" }}>
-          <summary style={{ cursor: "pointer", color: "var(--color-primary-teal)" }}>
-            {job.has_photo ? "Replace photo" : "+ Attach a photo"}
+        <details style={{ marginBottom: "18px", fontSize: "13px" }}>
+          <summary style={{ cursor: "pointer", color: "var(--brand-blue)", fontWeight: 600 }}>
+            {job.has_photo ? "Replace diagnostic photo" : "+ Attach an issue photo"}
           </summary>
-          <form onSubmit={handlePhotoUpload} style={{ display: "flex", gap: "8px", marginTop: "8px", alignItems: "center" }}>
+          <form onSubmit={handlePhotoUpload} style={{ display: "flex", gap: "10px", marginTop: "10px", alignItems: "center", flexWrap: "wrap" }}>
             <input
               type="file"
               accept="image/jpeg,image/png"
               onChange={e => setPhotoFile(e.target.files?.[0] || null)}
               required
-              style={{ fontSize: "12px" }}
+              style={{ fontSize: "12.5px" }}
             />
             <Button size="sm" variant="secondary" disabled={uploadingPhoto || !photoFile} loading={uploadingPhoto}>
-              Upload
+              Upload Photo
             </Button>
           </form>
-          {photoError && <p style={{ color: "#DC2626", margin: "4px 0" }}>{photoError}</p>}
+          {photoError && <p style={{ color: "var(--status-danger)", margin: "4px 0", fontSize: "12px" }}>{photoError}</p>}
         </details>
       )}
 
@@ -445,20 +470,23 @@ export function ActiveBookingCard({
             alignItems: "center",
             justifyContent: "space-between",
             flexWrap: "wrap",
-            gap: "8px",
-            background: "#F0FDF4",
-            border: "1px solid #DCFCE7",
-            padding: "10px 14px",
-            borderRadius: "8px",
-            margin: "12px 0"
+            gap: "10px",
+            background: "var(--status-success-bg)",
+            border: "1px solid var(--status-success-border)",
+            padding: "12px 16px",
+            borderRadius: "var(--radius-sm)",
+            margin: "16px 0"
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-            <span style={{ color: "#166534", fontWeight: "bold" }}>✓ Verified Paid</span>
-            <span style={{ fontSize: "12px", color: "#166534" }}>({job.payment_method || "Recorded"})</span>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <CheckCircle2 size={18} style={{ color: "var(--status-success)" }} />
+            <div>
+              <strong style={{ color: "#166534" }}>Payment Verified & Settled</strong>
+              <div style={{ fontSize: "12px", color: "#166534" }}>Method: {job.payment_method || "Recorded"}</div>
+            </div>
           </div>
-          <Button variant="secondary" size="sm" onClick={() => setReceiptOpen(true)}>
-            🧾 View Digital Receipt
+          <Button variant="secondary" size="sm" onClick={() => setReceiptOpen(true)} icon={<Receipt size={14} />}>
+            View Digital Receipt
           </Button>
         </div>
       ) : job.payment_method ? (
@@ -468,22 +496,22 @@ export function ActiveBookingCard({
             alignItems: "center",
             justifyContent: "space-between",
             flexWrap: "wrap",
-            gap: "8px",
-            background: "#FFFBEB",
-            border: "1px solid #FDE68A",
-            padding: "10px 14px",
-            borderRadius: "8px",
-            margin: "12px 0"
+            gap: "10px",
+            background: "var(--status-warning-bg)",
+            border: "1px solid var(--status-warning-border)",
+            padding: "12px 16px",
+            borderRadius: "var(--radius-sm)",
+            margin: "16px 0"
           }}
         >
-          <div style={{ fontSize: "12px", color: "#92400E" }}>
-            <strong>Payment Pending Verification:</strong>{" "}
+          <div style={{ fontSize: "13px", color: "#92400E" }}>
+            <strong>Payment Pending Operational Handover:</strong>{" "}
             {job.payment_method === "COMPANY_UPI"
-              ? "UPI Reference submitted (Awaiting bank reconciliation)"
-              : "Cash collected at location (Awaiting operations handover)"}
+              ? "UPI Reference submitted (Awaiting operations bank verification)"
+              : "Cash handed to technician (Customer balance is ₹0; technician handover pending)"}
           </div>
-          <Button variant="secondary" size="sm" onClick={() => setReceiptOpen(true)}>
-            🧾 View Provisional Receipt
+          <Button variant="secondary" size="sm" onClick={() => setReceiptOpen(true)} icon={<Receipt size={14} />}>
+            View Provisional Receipt
           </Button>
         </div>
       ) : null}
@@ -495,10 +523,10 @@ export function ActiveBookingCard({
           justifyContent: "space-between",
           alignItems: "center",
           flexWrap: "wrap",
-          gap: "10px",
-          marginTop: "16px",
-          paddingTop: "12px",
-          borderTop: "1px solid var(--color-border)"
+          gap: "12px",
+          marginTop: "20px",
+          paddingTop: "16px",
+          borderTop: "1px solid var(--border-subtle)"
         }}
       >
         <div>
@@ -513,33 +541,30 @@ export function ActiveBookingCard({
                 const reason = window.prompt("Reason for cancellation (optional):", "") || "";
                 void onAction(job, "cancel", reason ? { reason } : {});
               }}
-              style={{ color: "#991B1B" }}
+              style={{ color: "var(--status-danger)" }}
+              icon={<XCircle size={14} />}
             >
-              Cancel request
+              Cancel Service Request
             </Button>
           )}
         </div>
 
         {job.state === "COMPLETED" && (
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <span style={{ fontSize: "13px", fontWeight: 600 }}>Rate service:</span>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+            <span style={{ fontSize: "13px", fontWeight: 600, color: "var(--ink-800)" }}>Rate Service:</span>
             <select
               disabled={busy || job.rating !== null}
               value={job.rating ?? ""}
               onChange={e => void onAction(job, "rate", { amount: +e.target.value })}
-              style={{
-                padding: "6px 10px",
-                borderRadius: "6px",
-                border: "1px solid var(--color-border)",
-                fontSize: "13px"
-              }}
+              className="select"
+              style={{ padding: "6px 12px", fontSize: "13px", minHeight: "36px" }}
             >
-              <option value="">{job.rating !== null ? `Rated ${job.rating} ⭐` : "Select rating"}</option>
-              <option value="5">⭐⭐⭐⭐⭐ 5 - Excellent</option>
-              <option value="4">⭐⭐⭐⭐ 4 - Good</option>
-              <option value="3">⭐⭐⭐ 3 - Average</option>
-              <option value="2">⭐⭐ 2 - Poor</option>
-              <option value="1">⭐ 1 - Terrible</option>
+              <option value="">{job.rating !== null ? `Rated ${job.rating} / 5 Stars` : "Select rating score"}</option>
+              <option value="5">5 - Excellent Service</option>
+              <option value="4">4 - Very Good</option>
+              <option value="3">3 - Satisfactory</option>
+              <option value="2">2 - Below Expectations</option>
+              <option value="1">1 - Unsatisfactory</option>
             </select>
           </div>
         )}

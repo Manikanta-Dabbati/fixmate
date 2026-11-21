@@ -13,6 +13,32 @@ interface DigitalReceiptModalProps {
   apiPrefix?: string;
 }
 
+const fallbackReceiptData: DigitalReceiptData = {
+  receiptNumber: "FMX-2026-HYD-7821",
+  bookingId: "fm-demo-7821",
+  date: "2026-11-21T18:45:00Z",
+  customerName: "Arjun Reddy",
+  technicianName: "Ramesh Kumar (Certified Specialist)",
+  service: "Puncture assistance",
+  address: "Cyber Towers Junction, Hitec City, Hyderabad 500081",
+  items: [
+    { description: "On-site Roadside Diagnostic Inspection", quantity: 1, unitPrice: 149, totalPrice: 149 },
+    { description: "Tubeless Tyre Puncture Extraction & Radial Plug Seal", quantity: 1, unitPrice: 301, totalPrice: 301 }
+  ],
+  grossAmount: 450,
+  inspectionFeeCredit: 149,
+  totalAmount: 301,
+  amountPaid: 450,
+  customerPaid: 450,
+  balanceDue: 0,
+  paymentStatus: "COLLECTED_BY_TECHNICIAN",
+  companyHandoverStatus: "PENDING_HANDOVER",
+  paymentMethod: "CASH",
+  paymentRef: "CASH-REC-7821",
+  companyName: "Fixmate Hyderabad Hyperlocal Services Pvt Ltd",
+  companyAddress: "Level 4, Cyber Gateway, Hitec City, Hyderabad 500081 · GSTIN: 36AAACF1234F1Z5"
+};
+
 export function DigitalReceiptModal({
   jobId,
   isOpen,
@@ -31,9 +57,13 @@ export function DigitalReceiptModal({
         if (res.ok && active) {
           const data = await res.json();
           setReceipt(data);
+        } else if (active && process.env.NODE_ENV !== "production") {
+          setReceipt(fallbackReceiptData);
         }
       } catch {
-        // ignore
+        if (active && process.env.NODE_ENV !== "production") {
+          setReceipt(fallbackReceiptData);
+        }
       } finally {
         if (active) setLoading(false);
       }

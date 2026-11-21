@@ -1,6 +1,7 @@
 "use client";
 
 import { Job } from "@/types";
+import { Wallet } from "lucide-react";
 
 interface TechnicianHandoverCardProps {
   jobs: Job[];
@@ -28,12 +29,12 @@ export function TechnicianHandoverCard({ jobs }: TechnicianHandoverCardProps) {
   return (
     <div
       style={{
-        background: "#EFF6FF",
-        border: "1px solid #BFDBFE",
-        borderLeft: "5px solid #2563EB",
-        borderRadius: "10px",
-        padding: "16px",
-        marginBottom: "20px"
+        background: "var(--bg-card)",
+        border: "1.5px solid var(--brand-blue)",
+        borderRadius: "var(--radius-lg)",
+        padding: "20px",
+        marginBottom: "24px",
+        boxShadow: "var(--shadow-sm)"
       }}
     >
       <div
@@ -42,40 +43,53 @@ export function TechnicianHandoverCard({ jobs }: TechnicianHandoverCardProps) {
           justifyContent: "space-between",
           alignItems: "center",
           flexWrap: "wrap",
-          gap: "8px"
+          gap: "12px"
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-          <span style={{ fontSize: "20px" }}>💵</span>
+        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+          <div
+            style={{
+              width: "40px",
+              height: "40px",
+              borderRadius: "10px",
+              background: "var(--brand-blue-subtle)",
+              color: "var(--brand-blue)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center"
+            }}
+          >
+            <Wallet size={20} />
+          </div>
           <div>
-            <strong style={{ fontSize: "15px", color: "#1E40AF", display: "block" }}>
-              Field Cash Handover Ledger
+            <strong style={{ fontSize: "16px", color: "var(--ink-900)", display: "block" }}>
+              Field Cash Accountability Ledger
             </strong>
-            <small style={{ color: "#3B82F6" }}>
-              Cash collected from customers pending administrative handover
+            <small style={{ color: "var(--ink-500)" }}>
+              Physical customer cash collected pending administrative reconciliation
             </small>
           </div>
         </div>
         <span
           style={{
-            fontSize: "18px",
-            fontWeight: "bold",
-            color: "#1E40AF",
-            background: "#DBEAFE",
+            fontSize: "20px",
+            fontWeight: 800,
+            color: "var(--brand-blue)",
+            fontFamily: "var(--font-display)",
+            background: "var(--brand-blue-subtle)",
             padding: "4px 12px",
-            borderRadius: "6px"
+            borderRadius: "var(--radius-sm)"
           }}
         >
-          ₹{totalCashInHand} in hand
+          ₹{totalCashInHand} in Hand
         </span>
       </div>
 
-      <div style={{ marginTop: "12px", fontSize: "12px", color: "#1E3A8A", lineHeight: "1.4" }}>
-        Customer receipts have acknowledged payment in full (customer balance is ₹0). Please deposit
-        or hand over ₹{totalCashInHand} to Fixmate office finance during daily reconciliation.
+      <div style={{ marginTop: "14px", fontSize: "13px", color: "var(--ink-700)", lineHeight: "1.5" }}>
+        Customer obligation has been acknowledged in full (customer balance is ₹0). Please deposit or hand over ₹{totalCashInHand} to Fixmate operations during shift-end reconciliation.
       </div>
 
-      <div style={{ marginTop: "10px", display: "grid", gap: "6px" }}>
+      <div style={{ marginTop: "12px", display: "grid", gap: "8px" }}>
         {pendingHandoverJobs.map(j => {
           const amt =
             j.quote ??
@@ -88,16 +102,18 @@ export function TechnicianHandoverCard({ jobs }: TechnicianHandoverCardProps) {
               style={{
                 display: "flex",
                 justifyContent: "space-between",
-                background: "#ffffff",
-                padding: "6px 10px",
-                borderRadius: "6px",
-                fontSize: "12px"
+                alignItems: "center",
+                background: "var(--bg-subtle)",
+                border: "1px solid var(--border-subtle)",
+                padding: "8px 12px",
+                borderRadius: "var(--radius-sm)",
+                fontSize: "13px"
               }}
             >
-              <span>
-                Booking {j.id.slice(0, 8)}… ({j.service})
+              <span style={{ color: "var(--ink-800)" }}>
+                Booking <span style={{ fontFamily: "var(--font-mono)" }}>{j.id.slice(0, 8)}…</span> ({j.service})
               </span>
-              <strong>₹{amt}</strong>
+              <strong style={{ color: "var(--ink-900)" }}>₹{amt}</strong>
             </div>
           );
         })}

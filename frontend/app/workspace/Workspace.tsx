@@ -6,6 +6,7 @@ import { Navbar } from "@/components/layout/Navbar";
 import { RoleSwitcher } from "@/components/layout/RoleSwitcher";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { CustomerHero } from "@/components/customer/CustomerHero";
+import { ServiceSelector } from "@/components/customer/ServiceSelector";
 import { BookingWizard } from "@/components/customer/BookingWizard";
 import { ActiveBookingCard } from "@/components/customer/ActiveBookingCard";
 import { BookingHistory } from "@/components/customer/BookingHistory";
@@ -14,6 +15,17 @@ import { TechnicianActiveJob } from "@/components/technician/TechnicianActiveJob
 import { TechnicianHandoverCard } from "@/components/technician/TechnicianHandoverCard";
 import { AdminOperationsDashboard } from "@/components/admin/AdminOperationsDashboard";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { Button } from "@/components/ui/Button";
+import {
+  Lock,
+  Radio,
+  Wrench,
+  ShieldCheck,
+  AlertCircle,
+  Sparkles,
+  RefreshCw,
+  Clock
+} from "lucide-react";
 
 const IS_DEV = process.env.NODE_ENV !== "production";
 const api = "/api/v1/work";
@@ -268,7 +280,7 @@ export default function Workspace({ initialService }: { initialService: string }
   const currentRole = activeBoard?.user.role || (board ? board.user.role : "GUEST");
 
   return (
-    <div className="site-wrapper" style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
+    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "var(--bg-page)" }}>
       {/* Role Switcher Toolbar for Visual QA & Preview (Strictly Development/QA only) */}
       {IS_DEV && isDevMode && (
         <RoleSwitcher
@@ -286,96 +298,89 @@ export default function Workspace({ initialService }: { initialService: string }
         busy={busy}
       />
 
-      <main style={{ flex: 1, padding: "24px 20px 80px", maxWidth: "1140px", margin: "0 auto", width: "100%" }}>
+      <main style={{ flex: 1, padding: "clamp(20px, 3.5vw, 36px) 24px 80px", maxWidth: "1240px", margin: "0 auto", width: "100%", boxSizing: "border-box" }}>
         {error && activeBoard && (
           <div
-            className="notice"
             role="alert"
             style={{
-              padding: "12px 16px",
-              background: "#FEE2E2",
-              border: "1px solid #FECACA",
-              borderRadius: "8px",
-              color: "#991B1B",
-              marginBottom: "20px",
+              padding: "12px 18px",
+              background: "var(--status-danger-bg)",
+              border: "1px solid var(--status-danger-border)",
+              borderRadius: "var(--radius-sm)",
+              color: "var(--status-danger)",
+              marginBottom: "24px",
               display: "flex",
               justifyContent: "space-between",
-              alignItems: "center"
+              alignItems: "center",
+              fontSize: "13.5px"
             }}
           >
-            <span>{error}</span>
-            <button
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <AlertCircle size={16} />
+              <span>{error}</span>
+            </div>
+            <Button
+              variant="danger"
+              size="sm"
               onClick={() => {
                 setError("");
                 void load();
               }}
-              style={{
-                background: "#991B1B",
-                color: "#ffffff",
-                border: "none",
-                borderRadius: "4px",
-                padding: "4px 8px",
-                fontSize: "12px",
-                cursor: "pointer"
-              }}
             >
               Retry
-            </button>
+            </Button>
           </div>
         )}
 
         {/* Live Server Unauthenticated / Sign In Screen */}
         {login && previewRole === "LIVE" && (
           <div
+            className="card"
             style={{
-              background: "#ffffff",
-              border: "1px solid var(--color-border)",
-              borderRadius: "12px",
-              padding: "36px 24px",
+              padding: "44px 28px",
               textAlign: "center",
-              marginBottom: "24px",
-              boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
               maxWidth: "520px",
-              margin: "40px auto"
+              margin: "48px auto",
+              borderRadius: "var(--radius-xl)"
             }}
           >
-            <div style={{ fontSize: "36px", marginBottom: "12px" }}>🔐</div>
-            <h2 style={{ fontSize: "20px", color: "var(--color-primary-navy)", margin: "0 0 8px" }}>
+            <div
+              style={{
+                width: "60px",
+                height: "60px",
+                borderRadius: "50%",
+                background: "var(--brand-blue-subtle)",
+                color: "var(--brand-blue)",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                marginBottom: "18px"
+              }}
+            >
+              <Lock size={28} />
+            </div>
+
+            <h2 style={{ fontSize: "22px", color: "var(--ink-900)", margin: "0 0 10px" }}>
               Sign In to Your Fixmate Account
             </h2>
-            <p style={{ color: "var(--color-text-secondary)", fontSize: "14px", margin: "0 0 20px", lineHeight: 1.5 }}>
-              Sign in with your verified credentials to request service dispatches, track technicians, or review payments.
+
+            <p style={{ color: "var(--ink-600)", fontSize: "14.5px", margin: "0 0 24px", lineHeight: "1.5" }}>
+              Authenticate with your credentials to book repairs, track technicians, or access your field service console.
             </p>
-            <div style={{ display: "flex", gap: "10px", justifyContent: "center", flexWrap: "wrap" }}>
+
+            <div style={{ display: "flex", gap: "12px", justifyContent: "center", flexWrap: "wrap" }}>
               <a
                 href="/oauth2/authorization/fixmate"
-                style={{
-                  background: "var(--color-primary-teal)",
-                  color: "#ffffff",
-                  padding: "12px 24px",
-                  borderRadius: "8px",
-                  textDecoration: "none",
-                  fontWeight: 600,
-                  fontSize: "14px",
-                  boxShadow: "0 2px 6px rgba(20, 125, 131, 0.3)"
-                }}
+                className="btn btn-primary btn-lg"
               >
                 Sign In with Fixmate OIDC →
               </a>
+
               {isDevMode && (
                 <button
                   type="button"
                   onClick={() => setPreviewRole("CUSTOMER")}
-                  style={{
-                    background: "var(--color-surface)",
-                    color: "var(--color-text)",
-                    border: "1px solid var(--color-border)",
-                    padding: "12px 18px",
-                    borderRadius: "8px",
-                    fontWeight: 500,
-                    fontSize: "14px",
-                    cursor: "pointer"
-                  }}
+                  className="btn btn-outline btn-lg"
                 >
                   Inspect Dev Fixtures
                 </button>
@@ -386,90 +391,98 @@ export default function Workspace({ initialService }: { initialService: string }
 
         {/* Live Connecting Skeleton */}
         {busy && !activeBoard && !login && previewRole === "LIVE" && (
-          <div style={{ display: "grid", gap: "20px", maxWidth: "900px", margin: "20px auto" }}>
-            <Skeleton width="100%" height="140px" borderRadius="12px" />
+          <div style={{ display: "grid", gap: "24px", maxWidth: "900px", margin: "24px auto" }}>
+            <Skeleton width="100%" height="140px" borderRadius="16px" />
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "16px" }}>
-              <Skeleton width="100%" height="180px" borderRadius="12px" />
-              <Skeleton width="100%" height="180px" borderRadius="12px" />
+              <Skeleton width="100%" height="180px" borderRadius="16px" />
+              <Skeleton width="100%" height="180px" borderRadius="16px" />
             </div>
-            <Skeleton width="100%" height="240px" borderRadius="12px" />
+            <Skeleton width="100%" height="240px" borderRadius="16px" />
           </div>
         )}
 
         {/* Live Server Offline / Connection Error Screen */}
         {!busy && !activeBoard && !login && previewRole === "LIVE" && (
           <div
+            className="card"
             style={{
-              background: "#ffffff",
-              border: "1px solid var(--color-border)",
-              borderRadius: "12px",
-              padding: "40px 24px",
+              padding: "48px 28px",
               textAlign: "center",
               maxWidth: "520px",
-              margin: "40px auto"
+              margin: "48px auto",
+              borderRadius: "var(--radius-xl)"
             }}
           >
-            <div style={{ fontSize: "36px", marginBottom: "12px" }}>📡</div>
-            <h2 style={{ fontSize: "20px", color: "var(--color-primary-navy)", margin: "0 0 8px" }}>
-              {error ? "Unable to Connect to Live Service" : "Connecting to Fixmate Service…"}
+            <div
+              style={{
+                width: "60px",
+                height: "60px",
+                borderRadius: "50%",
+                background: "var(--brand-blue-subtle)",
+                color: "var(--brand-blue)",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                marginBottom: "18px"
+              }}
+            >
+              <Radio size={28} />
+            </div>
+
+            <h2 style={{ fontSize: "22px", color: "var(--ink-900)", margin: "0 0 10px" }}>
+              {error ? "Unable to Reach Fixmate Service" : "Connecting to Fixmate Service…"}
             </h2>
-            <p style={{ color: "var(--color-text-secondary)", fontSize: "14px", margin: "0 0 20px", lineHeight: 1.5 }}>
+
+            <p style={{ color: "var(--ink-600)", fontSize: "14.5px", margin: "0 0 24px", lineHeight: "1.5" }}>
               {error
-                ? "The live Fixmate backend service is unreachable or starting up. Verify your network connection and retry."
+                ? "The live Fixmate backend is currently unreachable. Check your local service status and retry."
                 : "Establishing a secure connection to Fixmate service operations…"}
             </p>
-            <div style={{ display: "flex", gap: "10px", justifyContent: "center", flexWrap: "wrap" }}>
-              <button
-                type="button"
+
+            <div style={{ display: "flex", gap: "12px", justifyContent: "center", flexWrap: "wrap" }}>
+              <Button
+                variant="primary"
+                size="md"
                 onClick={() => {
                   setError("");
                   void load();
                 }}
                 disabled={busy}
-                style={{
-                  background: "var(--color-primary-teal)",
-                  color: "#ffffff",
-                  border: "none",
-                  padding: "10px 20px",
-                  borderRadius: "8px",
-                  fontWeight: 600,
-                  fontSize: "14px",
-                  cursor: "pointer"
-                }}
+                icon={<RefreshCw size={16} />}
               >
-                Retry Connection
-              </button>
+                Retry Live Connection
+              </Button>
+
               {IS_DEV && (
-                <button
-                  type="button"
+                <Button
+                  variant="lime"
+                  size="md"
                   onClick={() => {
                     setDevModeSafe(true);
                     setPreviewRoleSafe("CUSTOMER");
                   }}
-                  style={{
-                    background: "var(--color-surface)",
-                    color: "var(--color-text)",
-                    border: "1px solid var(--color-border)",
-                    padding: "10px 16px",
-                    borderRadius: "8px",
-                    fontWeight: 500,
-                    fontSize: "14px",
-                    cursor: "pointer"
-                  }}
+                  icon={<Sparkles size={16} />}
                 >
-                  Inspect Visual Fixtures (Dev QA)
-                </button>
+                  Open Design Showcase
+                </Button>
               )}
             </div>
           </div>
         )}
 
-        {/* CUSTOMER EXPERIENCE */}
+        {/* ==========================================================================
+            CUSTOMER EXPERIENCE
+            ========================================================================== */}
         {currentRole === "CUSTOMER" && activeBoard && (
           <div>
             <CustomerHero
               initialService={selectedService}
               onSelectService={handleSelectService}
+            />
+
+            <ServiceSelector
+              selectedService={selectedService}
+              onSelect={handleSelectService}
             />
 
             <BookingWizard
@@ -482,35 +495,27 @@ export default function Workspace({ initialService }: { initialService: string }
               apiPrefix={api}
             />
 
-            {/* Active Bookings */}
-            <div style={{ marginTop: "32px" }}>
-              <h2
-                style={{
-                  fontSize: "20px",
-                  color: "var(--color-primary-navy)",
-                  margin: "0 0 16px",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "8px"
-                }}
-              >
-                <span>📋</span> Your Active Service Bookings
-              </h2>
+            {/* Active Bookings Section */}
+            <div id="active-booking-section" style={{ marginTop: "40px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "18px" }}>
+                <Clock size={20} style={{ color: "var(--brand-blue)" }} />
+                <h2 style={{ fontSize: "20px", fontWeight: 700, color: "var(--ink-900)", margin: 0 }}>
+                  Active Service Bookings
+                </h2>
+              </div>
 
               {activeBoard.jobs.filter(j => !["COMPLETED", "CANCELLED", "UNAVAILABLE"].includes(j.state))
                 .length === 0 ? (
                 <div
+                  className="card"
                   style={{
-                    background: "var(--color-surface)",
-                    border: "1px solid var(--color-border)",
-                    borderRadius: "10px",
-                    padding: "24px",
+                    padding: "32px 20px",
                     textAlign: "center",
-                    color: "var(--color-text-secondary)",
+                    color: "var(--ink-500)",
                     fontSize: "14px"
                   }}
                 >
-                  No active bookings in progress. Submit a service request above to dispatch a technician!
+                  No active bookings in progress. Choose a service above to dispatch a certified technician!
                 </div>
               ) : (
                 activeBoard.jobs
@@ -539,7 +544,9 @@ export default function Workspace({ initialService }: { initialService: string }
           </div>
         )}
 
-        {/* TECHNICIAN FIELD DESK */}
+        {/* ==========================================================================
+            TECHNICIAN FIELD DESK
+            ========================================================================== */}
         {currentRole === "TECHNICIAN" && activeBoard && (
           <div>
             <TechnicianShiftBar
@@ -550,37 +557,29 @@ export default function Workspace({ initialService }: { initialService: string }
 
             <TechnicianHandoverCard jobs={activeBoard.jobs} />
 
-            <div style={{ marginTop: "24px" }}>
-              <h2
-                style={{
-                  fontSize: "20px",
-                  color: "var(--color-primary-navy)",
-                  margin: "0 0 16px",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "8px"
-                }}
-              >
-                <span>🛵</span> Assigned Field Jobs ({activeBoard.jobs.length})
-              </h2>
+            <div style={{ marginTop: "32px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "18px" }}>
+                <Wrench size={20} style={{ color: "var(--brand-blue)" }} />
+                <h2 style={{ fontSize: "20px", fontWeight: 700, color: "var(--ink-900)", margin: 0 }}>
+                  Assigned Field Jobs ({activeBoard.jobs.length})
+                </h2>
+              </div>
 
               {activeBoard.jobs.length === 0 ? (
                 <div
+                  className="card"
                   style={{
-                    background: "#ffffff",
-                    border: "1px solid var(--color-border)",
-                    borderRadius: "10px",
-                    padding: "36px",
+                    padding: "48px 24px",
                     textAlign: "center",
-                    color: "var(--color-text-secondary)"
+                    color: "var(--ink-500)"
                   }}
                 >
-                  <div style={{ fontSize: "32px", marginBottom: "8px" }}>📡</div>
-                  <strong style={{ fontSize: "16px", color: "var(--color-primary-navy)", display: "block" }}>
-                    Waiting for Job Dispatches
+                  <Radio size={36} style={{ color: "var(--ink-400)", marginBottom: "12px" }} />
+                  <strong style={{ fontSize: "17px", color: "var(--ink-900)", display: "block" }}>
+                    Standby For Dispatch
                   </strong>
-                  <p style={{ margin: "4px 0 0", fontSize: "13px" }}>
-                    Stay online with GPS enabled. New requests in your service zone will alert you here.
+                  <p style={{ margin: "6px 0 0", fontSize: "13.5px" }}>
+                    Keep your shift online and GPS active. Incoming offers within your Hyderabad zone will trigger alerts here.
                   </p>
                 </div>
               ) : (
@@ -601,15 +600,20 @@ export default function Workspace({ initialService }: { initialService: string }
           </div>
         )}
 
-        {/* OPERATIONS ADMIN */}
+        {/* ==========================================================================
+            OPERATIONS ADMIN COMMAND CENTER
+            ========================================================================== */}
         {currentRole === "ADMIN" && activeBoard && (
           <div>
-            <div style={{ marginBottom: "20px" }}>
-              <h1 style={{ margin: "0 0 4px", fontSize: "24px", color: "var(--color-primary-navy)" }}>
-                Fixmate Operations Control Center
-              </h1>
-              <p style={{ margin: 0, fontSize: "13px", color: "var(--color-text-secondary)" }}>
-                Centralized Hyderabad dispatch monitoring, delay recovery, qualification reviews, and multi-tier payment reconciliation
+            <div style={{ marginBottom: "24px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
+                <ShieldCheck size={24} style={{ color: "var(--brand-blue)" }} />
+                <h1 style={{ margin: 0, fontSize: "26px", fontWeight: 800, color: "var(--ink-900)" }}>
+                  Operations Command Console
+                </h1>
+              </div>
+              <p style={{ margin: 0, fontSize: "14px", color: "var(--ink-500)" }}>
+                Centralized Hyderabad dispatch surveillance, delay SLA recovery, technician capability auditing, and multi-tier payment reconciliation
               </p>
             </div>
 
