@@ -20,21 +20,22 @@ export function TechnicianOfferCard({
   const isUrgentDispatch = job.service === "Puncture assistance";
   const defaultDuration = isUrgentDispatch ? 120 : 300;
 
-  const [secondsRemaining, setSecondsRemaining] = useState<number>(defaultDuration);
+  const calculateRemaining = (expires?: string | null): number => {
+    if (!expires) return 0; // Fail closed if expiry timestamp is missing
+    const expiresMs = new Date(expires).getTime();
+    if (isNaN(expiresMs)) return 0; // Fail closed if timestamp is invalid
+    return Math.max(0, Math.floor((expiresMs - Date.now()) / 1000));
+  };
+
+  const [secondsRemaining, setSecondsRemaining] = useState<number>(() => calculateRemaining(job.expires));
 
   useEffect(() => {
     let active = true;
     const calculate = () => {
       if (!active) return;
-      if (!job.expires) {
-        setSecondsRemaining(prev => Math.max(0, prev - 1));
-      } else {
-        const expiresMs = new Date(job.expires).getTime();
-        setSecondsRemaining(isNaN(expiresMs) ? 0 : Math.max(0, Math.floor((expiresMs - Date.now()) / 1000)));
-      }
+      setSecondsRemaining(calculateRemaining(job.expires));
     };
 
-    // Defer initial calculate to avoid synchronous setState in effect body
     const initialTimer = setTimeout(calculate, 0);
     const intervalTimer = setInterval(calculate, 1000);
     return () => {
@@ -42,7 +43,7 @@ export function TechnicianOfferCard({
       clearTimeout(initialTimer);
       clearInterval(intervalTimer);
     };
-  }, [job.expires, defaultDuration]);
+  }, [job.expires]);
 
   const progressPercent = Math.max(0, Math.min(100, (secondsRemaining / defaultDuration) * 100));
   const isUrgent = secondsRemaining > 0 && secondsRemaining < 30;

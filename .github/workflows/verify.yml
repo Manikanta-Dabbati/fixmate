@@ -53,6 +53,6 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Install, lint, type-check and build frontend
-        run: npm ci && npm run lint && npm exec -- next typegen && npm exec -- tsc --noEmit --incremental false && npm run build
+      - name: Install, lint, type-check, test and build frontend
+        run: npm ci && npm run lint && npm test && npm exec -- next typegen && npm exec -- tsc --noEmit --incremental false && npm run build
         working-directory: frontend

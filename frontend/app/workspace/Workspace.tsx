@@ -14,12 +14,8 @@ import { TechnicianActiveJob } from "@/components/technician/TechnicianActiveJob
 import { TechnicianHandoverCard } from "@/components/technician/TechnicianHandoverCard";
 import { AdminOperationsDashboard } from "@/components/admin/AdminOperationsDashboard";
 import { Skeleton } from "@/components/ui/Skeleton";
-import {
-  sampleCustomerBoard,
-  sampleTechnicianBoard,
-  sampleAdminBoard
-} from "@/fixtures/sampleData";
 
+const IS_DEV = process.env.NODE_ENV !== "production";
 const api = "/api/v1/work";
 
 export default function Workspace({ initialService }: { initialService: string }) {
@@ -39,15 +35,19 @@ export default function Workspace({ initialService }: { initialService: string }
   });
 
   // Explicit development-only preview fixture mechanism
+  // In production builds (NODE_ENV === 'production'), devMode is strictly false,
+  // query parameters are ignored, and previewRole is locked to 'LIVE'.
   const [isDevMode, setIsDevMode] = useState<boolean>(() => {
+    if (!IS_DEV) return false;
     if (typeof window !== "undefined") {
-      const isDev = process.env.NODE_ENV !== "production";
       const params = new URLSearchParams(window.location.search);
-      return isDev || params.get("devPreview") === "true" || params.has("preview") || Boolean(params.get("role"));
+      return params.get("devPreview") === "true" || params.has("preview") || Boolean(params.get("role"));
     }
-    return process.env.NODE_ENV !== "production";
+    return false;
   });
+
   const [previewRole, setPreviewRole] = useState<"LIVE" | "CUSTOMER" | "TECHNICIAN" | "ADMIN">(() => {
+    if (!IS_DEV) return "LIVE";
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const r = params.get("role")?.toUpperCase();
@@ -56,6 +56,38 @@ export default function Workspace({ initialService }: { initialService: string }
     }
     return "LIVE";
   });
+
+  // Safe state mutators that are strictly no-ops in production
+  const setDevModeSafe = useCallback((val: boolean) => {
+    if (!IS_DEV) return;
+    setIsDevMode(val);
+  }, []);
+
+  const setPreviewRoleSafe = useCallback((role: "LIVE" | "CUSTOMER" | "TECHNICIAN" | "ADMIN") => {
+    if (!IS_DEV) return;
+    setPreviewRole(role);
+  }, []);
+
+  // Dynamically load sample fixture data only in development when devMode is active
+  const [devFixtures, setDevFixtures] = useState<{
+    sampleCustomerBoard: Board;
+    sampleTechnicianBoard: Board;
+    sampleAdminBoard: Board;
+  } | null>(null);
+
+  useEffect(() => {
+    if (IS_DEV && isDevMode) {
+      import("@/fixtures/sampleData")
+        .then(mod => {
+          setDevFixtures({
+            sampleCustomerBoard: mod.sampleCustomerBoard,
+            sampleTechnicianBoard: mod.sampleTechnicianBoard,
+            sampleAdminBoard: mod.sampleAdminBoard
+          });
+        })
+        .catch(() => {});
+    }
+  }, [isDevMode]);
 
   const handleSelectService = (srv: string) => {
     setSelectedService(srv);
@@ -225,21 +257,23 @@ export default function Workspace({ initialService }: { initialService: string }
   const act = (job: Job, action: string, extra: Record<string, unknown> = {}) =>
     send("/bookings/" + job.id, { action, ...extra });
 
-  // Determine active board safely
+  // Determine active board safely - NEVER use fixtures in production builds
   let activeBoard: Board | null = board;
-  if (isDevMode && previewRole === "CUSTOMER") activeBoard = sampleCustomerBoard;
-  else if (isDevMode && previewRole === "TECHNICIAN") activeBoard = sampleTechnicianBoard;
-  else if (isDevMode && previewRole === "ADMIN") activeBoard = sampleAdminBoard;
+  if (IS_DEV && isDevMode && devFixtures) {
+    if (previewRole === "CUSTOMER") activeBoard = devFixtures.sampleCustomerBoard;
+    else if (previewRole === "TECHNICIAN") activeBoard = devFixtures.sampleTechnicianBoard;
+    else if (previewRole === "ADMIN") activeBoard = devFixtures.sampleAdminBoard;
+  }
 
   const currentRole = activeBoard?.user.role || (board ? board.user.role : "GUEST");
 
   return (
     <div className="site-wrapper" style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
-      {/* Role Switcher Toolbar for Visual QA & Preview (Development/QA only) */}
-      {isDevMode && (
+      {/* Role Switcher Toolbar for Visual QA & Preview (Strictly Development/QA only) */}
+      {IS_DEV && isDevMode && (
         <RoleSwitcher
           currentRole={previewRole === "LIVE" ? currentRole : previewRole}
-          onSwitch={role => setPreviewRole(role)}
+          onSwitch={role => setPreviewRoleSafe(role)}
           isLiveAvailable={Boolean(board)}
         />
       )}
@@ -405,25 +439,27 @@ export default function Workspace({ initialService }: { initialService: string }
               >
                 Retry Connection
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsDevMode(true);
-                  setPreviewRole("CUSTOMER");
-                }}
-                style={{
-                  background: "var(--color-surface)",
-                  color: "var(--color-text)",
-                  border: "1px solid var(--color-border)",
-                  padding: "10px 16px",
-                  borderRadius: "8px",
-                  fontWeight: 500,
-                  fontSize: "14px",
-                  cursor: "pointer"
-                }}
-              >
-                Inspect Visual Fixtures (Dev QA)
-              </button>
+              {IS_DEV && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDevModeSafe(true);
+                    setPreviewRoleSafe("CUSTOMER");
+                  }}
+                  style={{
+                    background: "var(--color-surface)",
+                    color: "var(--color-text)",
+                    border: "1px solid var(--color-border)",
+                    padding: "10px 16px",
+                    borderRadius: "8px",
+                    fontWeight: 500,
+                    fontSize: "14px",
+                    cursor: "pointer"
+                  }}
+                >
+                  Inspect Visual Fixtures (Dev QA)
+                </button>
+              )}
             </div>
           </div>
         )}
