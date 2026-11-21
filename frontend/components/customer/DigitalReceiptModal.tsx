@@ -16,9 +16,6 @@ interface DigitalReceiptModalProps {
   demoReceipt?: DigitalReceiptData;
 }
 
-import { syntheticDemoReceipt } from "@/fixtures/sampleData";
-export { syntheticDemoReceipt };
-
 export function DigitalReceiptModal({
   jobId,
   isOpen,
@@ -30,20 +27,53 @@ export function DigitalReceiptModal({
   const isExplicitDemo = isDemo || jobId.startsWith("fm-demo");
   const useDemoFallback = isExplicitDemo && (!apiPrefix || apiPrefix.includes("demo") || process.env.NODE_ENV !== "production");
 
-  const [receipt, setReceipt] = useState<DigitalReceiptData | null>(() => {
-    if (useDemoFallback) {
-      return demoReceipt || syntheticDemoReceipt;
-    }
-    return null;
-  });
-  const [loading, setLoading] = useState<boolean>(() => !useDemoFallback);
+  const [receipt, setReceipt] = useState<DigitalReceiptData | null>(demoReceipt || null);
+  const [prevDemoReceipt, setPrevDemoReceipt] = useState<DigitalReceiptData | undefined>(demoReceipt);
+  if (demoReceipt !== prevDemoReceipt) {
+    setPrevDemoReceipt(demoReceipt);
+    setReceipt(demoReceipt || null);
+  }
+  const [loading, setLoading] = useState<boolean>(() => !demoReceipt);
 
   useEffect(() => {
-    if (!isOpen || useDemoFallback) return;
+    if (!isOpen) return;
+
+    if (useDemoFallback) {
+      if (demoReceipt) {
+        return;
+      }
+      let active = true;
+      if (process.env.NODE_ENV !== "production") {
+        import("@/fixtures/sampleData")
+          .then((mod) => {
+            if (active) {
+              setReceipt(mod.syntheticDemoReceipt);
+              setLoading(false);
+            }
+          })
+          .catch(() => {
+            if (active) {
+              setReceipt(null);
+              setLoading(false);
+            }
+          });
+      } else {
+        Promise.resolve().then(() => {
+          if (active) {
+            setReceipt(null);
+            setLoading(false);
+          }
+        });
+      }
+      return () => {
+        active = false;
+      };
+    }
 
     let active = true;
     void (async () => {
       try {
+        setLoading(true);
         const res = await fetch(`${apiPrefix}/bookings/${jobId}/receipt`, { cache: "no-store" });
         if (res.ok && active) {
           const data = await res.json();
@@ -64,7 +94,7 @@ export function DigitalReceiptModal({
     return () => {
       active = false;
     };
-  }, [jobId, isOpen, apiPrefix, useDemoFallback]);
+  }, [jobId, isOpen, apiPrefix, useDemoFallback, demoReceipt]);
 
   const renderBadge = () => {
     if (!receipt) return null;

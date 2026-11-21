@@ -460,11 +460,12 @@ export function ActiveBookingCard({
       )}
 
       {/* Payment Settlement Panel */}
-      {((job.state === "COMPLETED" && !job.paid) ||
+      {((job.state === "COMPLETED" && !job.paid && job.payment_status !== "COLLECTED_BY_TECHNICIAN") ||
         (["ARRIVED", "QUOTED"].includes(job.state) &&
           job.inspection_fee &&
           !job.inspection_fee_waived &&
-          !job.paid)) && (
+          !job.paid &&
+          job.payment_status !== "COLLECTED_BY_TECHNICIAN")) && (
         <PaymentPanel
           job={job}
           csrf={csrf}
@@ -474,8 +475,8 @@ export function ActiveBookingCard({
         />
       )}
 
-      {/* Paid / Provisional Receipt Badge & Action */}
-      {job.paid ? (() => {
+      {/* Paid / Cash Collected / Provisional Receipt Badge & Action */}
+      {(job.paid || job.payment_status === "COLLECTED_BY_TECHNICIAN") ? (() => {
         const isCashHandoverPending =
           (job.payment_method === "CASH" || job.payment_status === "COLLECTED_BY_TECHNICIAN" || job.id.startsWith("fm-demo")) &&
           job.company_handover_status !== "VERIFIED";

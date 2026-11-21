@@ -52,6 +52,7 @@ async function capture() {
   });
 
   let successCount = 0;
+  const failedScenarios = [];
 
   for (const shot of shots) {
     const targetPath = path.join(visualReviewDir, shot.name);
@@ -64,7 +65,12 @@ async function capture() {
     });
     page.on("console", msg => {
       if (msg.type() === "error") {
-        runtimeErrors.push(`[ConsoleError] ${msg.text()}`);
+        const text = msg.text();
+        // Ignore aborted background HMR / keep-alive socket closes during page transitions
+        if (text.includes("net::ERR_CONNECTION_CLOSED") || text.includes("net::ERR_ABORTED")) {
+          return;
+        }
+        runtimeErrors.push(`[ConsoleError] ${text}`);
       }
     });
 
@@ -92,26 +98,40 @@ async function capture() {
         return false;
       });
 
-      if (hasErrorIndicator || runtimeErrors.length > 0) {
-        console.error(`[ERROR] Next.js issue or runtime error on ${shot.name}:`, runtimeErrors);
-      }
-
       await page.screenshot({ path: targetPath, fullPage: false });
       fs.copyFileSync(targetPath, brainPath);
 
-      const size = fs.statSync(targetPath).size;
-      console.log(`✓ [${shot.width}x${shot.height}] ${shot.name} (${size} bytes)`);
-      successCount++;
+      if (hasErrorIndicator || runtimeErrors.length > 0) {
+        console.error(`✗ [ERROR] Scenario ${shot.name} failed with runtime errors or Next.js error indicator:`, {
+          hasErrorIndicator,
+          runtimeErrors
+        });
+        failedScenarios.push({
+          name: shot.name,
+          hasErrorIndicator,
+          runtimeErrors
+        });
+      } else {
+        const size = fs.statSync(targetPath).size;
+        console.log(`✓ [${shot.width}x${shot.height}] ${shot.name} (${size} bytes)`);
+        successCount++;
+      }
     } catch (err) {
       console.error(`✗ Error capturing ${shot.name}:`, err.message);
+      failedScenarios.push({
+        name: shot.name,
+        hasErrorIndicator: false,
+        runtimeErrors: [`[Exception] ${err.message}`]
+      });
     } finally {
       await page.close();
     }
   }
 
   await browser.close();
-  console.log(`\nCapture completed: ${successCount} / ${shots.length} screenshots saved successfully.`);
-  if (successCount < shots.length) {
+  console.log(`\nCapture Summary: ${successCount} / ${shots.length} passed cleanly (${failedScenarios.length} failed).`);
+  if (failedScenarios.length > 0 || successCount < shots.length) {
+    console.error(`\nQA AUDIT FAILED: ${failedScenarios.length} scenarios encountered runtime errors or Next.js error badges.`);
     process.exit(1);
   }
 }

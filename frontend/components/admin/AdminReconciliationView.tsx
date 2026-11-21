@@ -6,31 +6,66 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { RefreshCw } from "lucide-react";
-import { syntheticReconData } from "@/fixtures/sampleData";
 
 interface AdminReconciliationViewProps {
   csrf: string;
   apiPrefix?: string;
+  demoData?: ReconData;
 }
-
-const fallbackReconData: ReconData = syntheticReconData;
 
 export function AdminReconciliationView({
   csrf,
-  apiPrefix = "/api/v1/work"
+  apiPrefix = "/api/v1/work",
+  demoData
 }: AdminReconciliationViewProps) {
   const isDemo =
     csrf === "demo-csrf" ||
     csrf === "sample-csrf-token" ||
     csrf.includes("sample") ||
     csrf.includes("demo");
-  const [data, setData] = useState<ReconData | null>(isDemo ? fallbackReconData : null);
-  const [loading, setLoading] = useState(!isDemo);
+  const [data, setData] = useState<ReconData | null>(demoData || null);
+  const [prevDemoData, setPrevDemoData] = useState<ReconData | undefined>(demoData);
+  if (demoData !== prevDemoData) {
+    setPrevDemoData(demoData);
+    setData(demoData || null);
+  }
+  const [loading, setLoading] = useState(!demoData && !isDemo);
   const [verifyingId, setVerifyingId] = useState<number | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
-    if (isDemo) return;
+    if (demoData) {
+      return;
+    }
+    if (isDemo) {
+      let active = true;
+      if (process.env.NODE_ENV !== "production") {
+        import("@/fixtures/sampleData")
+          .then((mod) => {
+            if (active) {
+              setData(mod.syntheticReconData);
+              setLoading(false);
+            }
+          })
+          .catch(() => {
+            if (active) {
+              setData(null);
+              setLoading(false);
+            }
+          });
+      } else {
+        Promise.resolve().then(() => {
+          if (active) {
+            setData(null);
+            setLoading(false);
+          }
+        });
+      }
+      return () => {
+        active = false;
+      };
+    }
+
     let active = true;
     const fetchRecon = async () => {
       try {
@@ -38,12 +73,14 @@ export function AdminReconciliationView({
         if (res.ok && active) {
           const json: ReconData = await res.json();
           setData(json);
-        } else if (active && process.env.NODE_ENV !== "production") {
-          setData(fallbackReconData);
+        } else if (active) {
+          // Never display fabricated data in production or failed real calls
+          setData(null);
         }
       } catch {
-        if (active && process.env.NODE_ENV !== "production") {
-          setData(fallbackReconData);
+        if (active) {
+          // Never display fabricated data in production or failed real calls
+          setData(null);
         }
       } finally {
         if (active) setLoading(false);
@@ -53,7 +90,7 @@ export function AdminReconciliationView({
     return () => {
       active = false;
     };
-  }, [refreshKey, apiPrefix, isDemo]);
+  }, [refreshKey, apiPrefix, isDemo, demoData]);
 
   async function verifyPayment(paymentId: number) {
     if (isDemo) {

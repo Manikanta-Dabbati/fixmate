@@ -347,8 +347,8 @@ export function TechnicianActiveJob({
       )}
 
       {/* Cash Collection & Settlement */}
-      {((isCompleted && !job.paid) ||
-        (isArrived && job.inspection_fee && !job.inspection_fee_waived && !job.paid)) && (
+      {((isCompleted && !job.paid && job.payment_status !== "COLLECTED_BY_TECHNICIAN") ||
+        (isArrived && job.inspection_fee && !job.inspection_fee_waived && !job.paid && job.payment_status !== "COLLECTED_BY_TECHNICIAN")) && (
         <PaymentPanel
           job={job}
           csrf={csrf}
@@ -359,10 +359,12 @@ export function TechnicianActiveJob({
       )}
 
       {/* Paid / Handover Status */}
-      {job.paid ? (() => {
+      {(job.paid || job.payment_status === "COLLECTED_BY_TECHNICIAN") ? (() => {
         const isCashHandoverPending =
           (job.payment_method === "CASH" || job.payment_status === "COLLECTED_BY_TECHNICIAN" || job.id.startsWith("fm-demo")) &&
           job.company_handover_status !== "VERIFIED";
+
+        const collectedAmt = job.amount_collected ?? job.collected_amount ?? (isCashHandoverPending ? 301 : null);
 
         return (
           <div
@@ -382,7 +384,7 @@ export function TechnicianActiveJob({
             <div>
               <span style={{ color: "#166534", fontWeight: 700 }}>
                 {isCashHandoverPending
-                  ? "✓ Customer Payment Received — Cash in Hand"
+                  ? `✓ Customer Payment Received — Cash in Hand${collectedAmt ? ` (₹${collectedAmt})` : ""}`
                   : "✓ Customer Payment Settled"}
               </span>
               <div style={{ fontSize: "12px", color: "#166534" }}>

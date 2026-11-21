@@ -8,23 +8,52 @@ interface TechnicianHandoverCardProps {
 }
 
 export function TechnicianHandoverCard({ jobs }: TechnicianHandoverCardProps) {
-  // Find jobs completed or cash collected by technician pending company handover
-  const pendingHandoverJobs = jobs.filter(
-    j =>
-      (j.payment_method === "CASH" || j.payment_status === "COLLECTED_BY_TECHNICIAN") &&
-      j.company_handover_status !== "VERIFIED"
+  // Cash in hand is calculated ONLY from confirmed cash-collection records
+  // and actual collected amounts. Quoted prices, catalog rates, and unconfirmed
+  // payment methods are strictly excluded to preserve backend accounting semantics.
+  const confirmedCashHandoverJobs = jobs
+    .map(j => {
+      // Must be a confirmed cash collection by technician pending company handover
+      const isConfirmedCashCollection =
+        j.payment_status === "COLLECTED_BY_TECHNICIAN" &&
+        j.company_handover_status !== "VERIFIED";
+
+      // Actual collected amount from confirmed transaction record
+      const actualCollectedAmount =
+        j.amount_collected ??
+        j.collected_amount ??
+        null;
+
+      return {
+        job: j,
+        isConfirmedCashCollection,
+        actualCollectedAmount:
+          typeof actualCollectedAmount === "number" && actualCollectedAmount > 0
+            ? actualCollectedAmount
+            : null
+      };
+    })
+    .filter(
+      (
+        item
+      ): item is {
+        job: Job;
+        isConfirmedCashCollection: boolean;
+        actualCollectedAmount: number;
+      } =>
+        Boolean(
+          item.isConfirmedCashCollection &&
+            item.actualCollectedAmount &&
+            item.actualCollectedAmount > 0
+        )
+    );
+
+  const totalCashInHand = confirmedCashHandoverJobs.reduce(
+    (sum, item) => sum + item.actualCollectedAmount,
+    0
   );
 
-  const totalCashInHand = pendingHandoverJobs.reduce((sum, j) => {
-    const amount =
-      j.quote ??
-      (j.tyre === "Tube-type" ? j.tube_price : j.price) ??
-      j.inspection_fee ??
-      0;
-    return sum + amount;
-  }, 0);
-
-  if (totalCashInHand <= 0 && pendingHandoverJobs.length === 0) {
+  if (totalCashInHand <= 0 && confirmedCashHandoverJobs.length === 0) {
     return null;
   }
 
@@ -92,33 +121,26 @@ export function TechnicianHandoverCard({ jobs }: TechnicianHandoverCardProps) {
       </div>
 
       <div style={{ marginTop: "12px", display: "grid", gap: "8px" }}>
-        {pendingHandoverJobs.map(j => {
-          const amt =
-            j.quote ??
-            (j.tyre === "Tube-type" ? j.tube_price : j.price) ??
-            j.inspection_fee ??
-            0;
-          return (
-            <div
-              key={j.id}
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                background: "var(--bg-subtle)",
-                border: "1px solid var(--border-subtle)",
-                padding: "8px 12px",
-                borderRadius: "var(--radius-sm)",
-                fontSize: "13px"
-              }}
-            >
-              <span style={{ color: "var(--ink-800)" }}>
-                Booking <span style={{ fontFamily: "var(--font-mono)" }}>{j.id}</span> ({j.service})
-              </span>
-              <strong style={{ color: "var(--ink-900)" }}>₹{amt}</strong>
-            </div>
-          );
-        })}
+        {confirmedCashHandoverJobs.map(({ job: j, actualCollectedAmount }) => (
+          <div
+            key={j.id}
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              background: "var(--bg-subtle)",
+              border: "1px solid var(--border-subtle)",
+              padding: "8px 12px",
+              borderRadius: "var(--radius-sm)",
+              fontSize: "13px"
+            }}
+          >
+            <span style={{ color: "var(--ink-800)" }}>
+              Confirmed Cash Collection · Booking <span style={{ fontFamily: "var(--font-mono)" }}>{j.id}</span> ({j.service})
+            </span>
+            <strong style={{ color: "var(--ink-900)" }}>₹{actualCollectedAmount}</strong>
+          </div>
+        ))}
       </div>
     </div>
   );

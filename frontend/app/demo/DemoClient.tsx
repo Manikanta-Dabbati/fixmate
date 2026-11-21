@@ -23,7 +23,8 @@ import {
 
 import {
   sampleCustomerBoard,
-  sampleAdminBoard
+  sampleAdminBoard,
+  syntheticReconData
 } from "@/fixtures/sampleData";
 import { Job } from "@/types";
 
@@ -702,6 +703,7 @@ export function DemoClient({ initialSearchParams = {} }: DemoClientProps) {
               board={sampleAdminBoard}
               onAction={async () => true}
               onSend={async () => true}
+              demoReconData={syntheticReconData}
               initialTab={
                 getParam("tab")?.toUpperCase() === "RECOVERY"
                   ? "RECOVERY"

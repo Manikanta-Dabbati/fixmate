@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Board, Job } from "@/types";
+import { Board, Job, ReconData } from "@/types";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { AdminRecoveryQueue } from "./AdminRecoveryQueue";
@@ -20,6 +20,7 @@ interface AdminOperationsDashboardProps {
   onSend: (path: string, body?: object, method?: string) => Promise<boolean>;
   busy?: boolean;
   initialTab?: "ACTIVE" | "RECOVERY" | "STAFF" | "FINANCE";
+  demoReconData?: ReconData;
 }
 
 export function AdminOperationsDashboard({
@@ -27,7 +28,8 @@ export function AdminOperationsDashboard({
   onAction,
   onSend,
   busy = false,
-  initialTab
+  initialTab,
+  demoReconData
 }: AdminOperationsDashboardProps) {
   const [tabState, setTabState] = useState<"ACTIVE" | "RECOVERY" | "STAFF" | "FINANCE" | null>(null);
   const activeTab = tabState ?? initialTab ?? "ACTIVE";
@@ -450,6 +452,7 @@ export function AdminOperationsDashboard({
       {activeTab === "FINANCE" && (
         <AdminReconciliationView
           csrf={board.csrf}
+          demoData={demoReconData}
         />
       )}
     </div>

@@ -305,9 +305,11 @@ export const sampleTechnicianBoard: Board = {
       tube_price: DEMO_BOOKING_7821.grossAmount,
       tyre: DEMO_BOOKING_7821.tyre,
       has_photo: true,
-      paid: true, // Customer payment received
+      paid: false, // Backend accounting semantics: unverified by admin until physical cash handover
       payment_method: DEMO_BOOKING_7821.paymentMethod, // CASH
-      company_handover_status: DEMO_BOOKING_7821.companyHandoverStatus // PENDING_HANDOVER
+      payment_status: DEMO_BOOKING_7821.paymentStatus, // COLLECTED_BY_TECHNICIAN
+      company_handover_status: DEMO_BOOKING_7821.companyHandoverStatus, // PENDING_HANDOVER
+      amount_collected: DEMO_BOOKING_7821.amountPaid // Actual confirmed cash collected: ₹301
     }
   ]
 };
