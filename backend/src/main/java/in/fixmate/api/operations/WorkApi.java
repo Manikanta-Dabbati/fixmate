@@ -69,7 +69,43 @@ public class WorkApi {
         return OffsetDateTime.parse(obj.toString());
     }
     private static void role(Members.User user,String role){require(user.role().equals(role),HttpStatus.FORBIDDEN);}
-    private static final String COLUMNS="b.id,b.service,b.wheels,b.tyre,b.address,b.lat,b.lon,b.issue,b.preferred,b.state,b.technician,b.price,b.tube_price,b.quote,b.quote_note,b.rating,b.paid,b.departed_at,b.arrived_at,b.delay_alerted,b.cancel_reason,b.inspection_fee,b.inspection_fee_waived,b.inspection_fee_credit,b.payment_method,b.payment_ref,b.paid_at,b.expires,EXISTS(SELECT 1 FROM booking_photo p WHERE p.booking=b.id) AS has_photo,b.created_at,t.name AS technician_name";
+    private static final String COLUMNS = """
+        b.id,b.service,b.wheels,b.tyre,b.address,b.lat,b.lon,b.issue,b.preferred,b.state,b.technician,
+        b.price,b.tube_price,b.quote,b.quote_note,b.rating,b.paid,b.departed_at,b.arrived_at,
+        b.delay_alerted,b.cancel_reason,b.inspection_fee,b.inspection_fee_waived,b.inspection_fee_credit,
+        b.payment_method,b.payment_ref,b.paid_at,b.expires,
+        EXISTS(SELECT 1 FROM booking_photo p WHERE p.booking=b.id) AS has_photo,
+        b.created_at,t.name AS technician_name,
+        CASE
+            WHEN EXISTS(SELECT 1 FROM booking_payment p WHERE p.booking=b.id AND p.status='COLLECTED_BY_TECHNICIAN') THEN 'COLLECTED_BY_TECHNICIAN'
+            WHEN EXISTS(SELECT 1 FROM booking_payment p WHERE p.booking=b.id AND p.status='PENDING_VERIFICATION') THEN 'PENDING_VERIFICATION'
+            WHEN b.paid = true OR EXISTS(SELECT 1 FROM booking_payment p WHERE p.booking=b.id AND p.status='VERIFIED') THEN 'VERIFIED'
+            WHEN EXISTS(SELECT 1 FROM booking_payment p WHERE p.booking=b.id AND p.status='REJECTED') THEN 'REJECTED'
+            ELSE NULL
+        END AS payment_status,
+        CASE
+            WHEN EXISTS(SELECT 1 FROM booking_payment p WHERE p.booking=b.id AND p.status='COLLECTED_BY_TECHNICIAN' AND p.method='CASH') THEN 'PENDING_HANDOVER'
+            WHEN (b.paid = true OR EXISTS(SELECT 1 FROM booking_payment p WHERE p.booking=b.id AND p.status='VERIFIED'))
+                 AND (b.payment_method = 'CASH' OR EXISTS(SELECT 1 FROM booking_payment p WHERE p.booking=b.id AND p.status='VERIFIED' AND p.method='CASH')) THEN 'VERIFIED'
+            ELSE NULL
+        END AS company_handover_status,
+        CASE
+            WHEN EXISTS(SELECT 1 FROM booking_payment p WHERE p.booking=b.id AND p.status='COLLECTED_BY_TECHNICIAN' AND p.method='CASH')
+                THEN (SELECT COALESCE(SUM(p.amount), 0) FROM booking_payment p WHERE p.booking=b.id AND p.status='COLLECTED_BY_TECHNICIAN' AND p.method='CASH')
+            WHEN (b.paid = true OR EXISTS(SELECT 1 FROM booking_payment p WHERE p.booking=b.id AND p.status='VERIFIED'))
+                 AND (b.payment_method = 'CASH' OR EXISTS(SELECT 1 FROM booking_payment p WHERE p.booking=b.id AND p.status='VERIFIED' AND p.method='CASH'))
+                THEN (SELECT COALESCE(SUM(p.amount), 0) FROM booking_payment p WHERE p.booking=b.id AND p.status='VERIFIED' AND p.method='CASH')
+            ELSE NULL
+        END AS amount_collected,
+        CASE
+            WHEN EXISTS(SELECT 1 FROM booking_payment p WHERE p.booking=b.id AND p.status='COLLECTED_BY_TECHNICIAN' AND p.method='CASH')
+                THEN (SELECT COALESCE(SUM(p.amount), 0) FROM booking_payment p WHERE p.booking=b.id AND p.status='COLLECTED_BY_TECHNICIAN' AND p.method='CASH')
+            WHEN (b.paid = true OR EXISTS(SELECT 1 FROM booking_payment p WHERE p.booking=b.id AND p.status='VERIFIED'))
+                 AND (b.payment_method = 'CASH' OR EXISTS(SELECT 1 FROM booking_payment p WHERE p.booking=b.id AND p.status='VERIFIED' AND p.method='CASH'))
+                THEN (SELECT COALESCE(SUM(p.amount), 0) FROM booking_payment p WHERE p.booking=b.id AND p.status='VERIFIED' AND p.method='CASH')
+            ELSE NULL
+        END AS collected_amount
+        """;
 
     @GetMapping("/dashboard")
     public Map<String,Object> dashboard(@AuthenticationPrincipal OidcUser auth,CsrfToken csrf){
@@ -1149,7 +1185,7 @@ public class WorkApi {
             grossAmount = (Integer) b.get("inspection_fee");
         }
 
-        int netTotal = grossAmount;
+        int netTotal = Math.max(0, grossAmount - feeCredit);
         int customerPaid = db.queryForObject(
             "SELECT COALESCE(SUM(amount), 0) FROM booking_payment WHERE booking=? AND status IN ('VERIFIED', 'COLLECTED_BY_TECHNICIAN')",
             Integer.class, id);
@@ -1186,8 +1222,16 @@ public class WorkApi {
         receipt.put("paymentMethod", b.get("payment_method") != null ? b.get("payment_method") : (payments.isEmpty() ? "UNSET" : payments.get(0).get("method")));
         receipt.put("paymentRef", b.get("payment_ref") != null ? b.get("payment_ref") : (payments.isEmpty() ? null : payments.get(0).get("transaction_ref")));
         receipt.put("payments", payments);
-        receipt.put("companyName", "Fixmate Technologies Private Limited");
-        receipt.put("companyAddress", "Hitech City, Hyderabad, Telangana 500081");
+
+        String configuredName = db.queryForObject(
+            "SELECT COALESCE((SELECT config_value FROM fixmate_operation_config WHERE config_key='company_name'), (SELECT config_value FROM fixmate_operation_config WHERE config_key='company_upi_name'), 'Fixmate')",
+            String.class);
+        receipt.put("companyName", configuredName != null && !configuredName.isBlank() ? configuredName : "Fixmate");
+
+        String configuredAddress = db.queryForObject(
+            "SELECT COALESCE((SELECT config_value FROM fixmate_operation_config WHERE config_key='company_address'), '')",
+            String.class);
+        receipt.put("companyAddress", configuredAddress != null && !configuredAddress.isBlank() ? configuredAddress : null);
         return receipt;
     }
 

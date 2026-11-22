@@ -276,7 +276,7 @@ class PaymentReceiptTest {
         assertEquals(0, receipt.get("balanceDue"));
         assertEquals("VERIFIED", receipt.get("paymentStatus"));
         assertEquals("CASH", receipt.get("paymentMethod"));
-        assertEquals("Fixmate Technologies Private Limited", receipt.get("companyName"));
+        assertEquals("Fixmate Services", receipt.get("companyName"));
 
         List<Map<String, Object>> items = (List<Map<String, Object>>) receipt.get("items");
         assertEquals(1, items.size());
@@ -444,5 +444,126 @@ class PaymentReceiptTest {
         assertEquals(1000, finalReceipt.get("verifiedPaid"));
         assertEquals(0, finalReceipt.get("pendingHandover"));
         assertEquals("VERIFIED", finalReceipt.get("companyHandoverStatus"));
+    }
+
+    @Test void liveDashboardCashCollectionPendingHandoverAndVerifiedDepositWithRoleIsolation() throws Exception {
+        mvc.perform(get(API+"/dashboard").with(user("pay-cust-dash"))).andExpect(status().isOk());
+        long custId = db.queryForObject("SELECT id FROM member WHERE subject=?", Long.class, "pay-cust-dash");
+        long techId = createTechnician("pay-tech-dash");
+        approveSkill(techId, "Puncture assistance", 2, false);
+
+        long otherTechId = createTechnician("pay-tech-other");
+        approveSkill(otherTechId, "Puncture assistance", 2, false);
+
+        UUID bookingId = UUID.randomUUID();
+        db.update("""
+            INSERT INTO booking(id, customer, service, wheels, tyre, lat, lon, address, issue, state, price, tube_price, technician)
+            VALUES(?, ?, 'Puncture assistance', 2, 'Tubeless', 17.3850, 78.4867, 'Pay-Test Location Dashboard', 'Flat tyre', 'WORKING', 301, 350, ?)
+            """, bookingId, custId, techId);
+
+        // 1. Initial State: Before payment, dashboard query returns null payment status and null handover status
+        String initialTechDashJson = mvc.perform(get(API+"/dashboard").with(user("pay-tech-dash")))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        Map<String, Object> initialTechDash = json.readValue(initialTechDashJson, Map.class);
+        List<Map<String, Object>> techJobs = (List<Map<String, Object>>) initialTechDash.get("jobs");
+        Map<String, Object> techJob = techJobs.stream().filter(j -> bookingId.toString().equals(j.get("id"))).findFirst().orElseThrow();
+        assertNull(techJob.get("payment_status"));
+        assertNull(techJob.get("company_handover_status"));
+        assertNull(techJob.get("amount_collected"));
+        assertNull(techJob.get("collected_amount"));
+
+        // 2. Unauthorized cash payment attempt by unrelated customer and unrelated technician
+        var payPayload = Map.of(
+            "action", "pay",
+            "amount", 301,
+            "method", "CASH",
+            "note", "Cash payment attempt"
+        );
+        assertEquals(403, postAction("pay-cust-dash", "/bookings/" + bookingId, payPayload),
+            "Customer cannot record cash collection (must be assigned technician or operations)");
+        assertEquals(403, postAction("pay-tech-other", "/bookings/" + bookingId, payPayload),
+            "Unassigned technician cannot record cash collection on another technician's booking");
+
+        // 3. Assigned technician records on-site cash collection
+        assertEquals(200, postAction("pay-tech-dash", "/bookings/" + bookingId, payPayload));
+
+        // Preserves backend accounting semantics: booking.paid remains false until admin verification
+        Boolean isPaidBeforeAdmin = db.queryForObject("SELECT paid FROM booking WHERE id=?", Boolean.class, bookingId);
+        assertFalse(isPaidBeforeAdmin, "Booking.paid must remain false until physical cash handover verification");
+
+        // 4. Technician Dashboard: Verified that collected-but-unverified cash appears with actual collected amount
+        String pendingTechDashJson = mvc.perform(get(API+"/dashboard").with(user("pay-tech-dash")))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        Map<String, Object> pendingTechDash = json.readValue(pendingTechDashJson, Map.class);
+        List<Map<String, Object>> pendingTechJobs = (List<Map<String, Object>>) pendingTechDash.get("jobs");
+        Map<String, Object> pendingJob = pendingTechJobs.stream().filter(j -> bookingId.toString().equals(j.get("id"))).findFirst().orElseThrow();
+        assertEquals("COLLECTED_BY_TECHNICIAN", pendingJob.get("payment_status"));
+        assertEquals("PENDING_HANDOVER", pendingJob.get("company_handover_status"));
+        assertEquals(301, ((Number) pendingJob.get("amount_collected")).intValue(), "amount_collected must match actual collected cash");
+        assertEquals(301, ((Number) pendingJob.get("collected_amount")).intValue(), "collected_amount must match actual collected cash");
+
+        // 5. Customer Dashboard: Customer sees payment collected and balance 0
+        String pendingCustDashJson = mvc.perform(get(API+"/dashboard").with(user("pay-cust-dash")))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        Map<String, Object> pendingCustDash = json.readValue(pendingCustDashJson, Map.class);
+        List<Map<String, Object>> pendingCustJobs = (List<Map<String, Object>>) pendingCustDash.get("jobs");
+        Map<String, Object> custJob = pendingCustJobs.stream().filter(j -> bookingId.toString().equals(j.get("id"))).findFirst().orElseThrow();
+        assertEquals("COLLECTED_BY_TECHNICIAN", custJob.get("payment_status"));
+        assertEquals("PENDING_HANDOVER", custJob.get("company_handover_status"));
+        assertEquals(301, ((Number) custJob.get("amount_collected")).intValue());
+
+        // 6. Role Isolation: Unrelated technician and unrelated customer cannot see this booking
+        String otherTechDashJson = mvc.perform(get(API+"/dashboard").with(user("pay-tech-other")))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        Map<String, Object> otherTechDash = json.readValue(otherTechDashJson, Map.class);
+        List<Map<String, Object>> otherTechJobs = (List<Map<String, Object>>) otherTechDash.get("jobs");
+        assertTrue(otherTechJobs.stream().noneMatch(j -> bookingId.toString().equals(j.get("id"))),
+            "Unrelated technician must NOT see bookings assigned to another technician");
+
+        mvc.perform(get(API+"/dashboard").with(user("pay-cust-other"))).andExpect(status().isOk());
+        String otherCustDashJson = mvc.perform(get(API+"/dashboard").with(user("pay-cust-other")))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        Map<String, Object> otherCustDash = json.readValue(otherCustDashJson, Map.class);
+        List<Map<String, Object>> otherCustJobs = (List<Map<String, Object>>) otherCustDash.get("jobs");
+        assertTrue(otherCustJobs.stream().noneMatch(j -> bookingId.toString().equals(j.get("id"))),
+            "Unrelated customer must NOT see bookings belonging to another customer");
+
+        // 7. Security: Non-admin users cannot verify company cash handover
+        long payId = db.queryForObject("SELECT id FROM booking_payment WHERE booking=?", Long.class, bookingId);
+        assertEquals(403, postAction("pay-cust-dash", "/admin/payments/" + payId + "/verify", Map.of()));
+        assertEquals(403, postAction("pay-tech-dash", "/admin/payments/" + payId + "/verify", Map.of()));
+
+        // 8. Admin verifies physical cash handover
+        assertEquals(200, postAction("owner", "/admin/payments/" + payId + "/verify", Map.of("notes", "Handover verified at central desk")));
+
+        // 9. After verification: Cash disappears from technician's pending handover ledger
+        String verifiedTechDashJson = mvc.perform(get(API+"/dashboard").with(user("pay-tech-dash")))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        Map<String, Object> verifiedTechDash = json.readValue(verifiedTechDashJson, Map.class);
+        List<Map<String, Object>> verifiedTechJobs = (List<Map<String, Object>>) verifiedTechDash.get("jobs");
+        Map<String, Object> verifiedJob = verifiedTechJobs.stream().filter(j -> bookingId.toString().equals(j.get("id"))).findFirst().orElseThrow();
+        assertEquals("VERIFIED", verifiedJob.get("payment_status"));
+        assertEquals("VERIFIED", verifiedJob.get("company_handover_status"));
+        // Frontend logic check: isConfirmedCashCollection becomes false, removing job from pending handover card
+        boolean isConfirmedPendingCashCollection = "COLLECTED_BY_TECHNICIAN".equals(verifiedJob.get("payment_status"))
+            && !"VERIFIED".equals(verifiedJob.get("company_handover_status"));
+        assertFalse(isConfirmedPendingCashCollection, "Job must disappear from pending cash handover card after verification");
+
+        // Customer dashboard shows verified payment
+        String verifiedCustDashJson = mvc.perform(get(API+"/dashboard").with(user("pay-cust-dash")))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        Map<String, Object> verifiedCustDash = json.readValue(verifiedCustDashJson, Map.class);
+        List<Map<String, Object>> verifiedCustJobs = (List<Map<String, Object>>) verifiedCustDash.get("jobs");
+        Map<String, Object> verifiedCustJob = verifiedCustJobs.stream().filter(j -> bookingId.toString().equals(j.get("id"))).findFirst().orElseThrow();
+        assertEquals(Boolean.TRUE, verifiedCustJob.get("paid"));
+        assertEquals("VERIFIED", verifiedCustJob.get("payment_status"));
+        assertEquals("VERIFIED", verifiedCustJob.get("company_handover_status"));
     }
 }
