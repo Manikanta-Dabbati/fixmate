@@ -61,15 +61,17 @@ export function TechnicianActiveJob({
   const isQuoted = job.state === "QUOTED";
   const isCompleted = job.state === "COMPLETED";
 
+  // Pending cash handover displays ONLY when confirmed server payment status is
+  // COLLECTED_BY_TECHNICIAN and company handover is not verified. Never solely on payment_method="CASH".
   const isCashHandoverPending =
-    isCompleted &&
-    (job.payment_status === "COLLECTED_BY_TECHNICIAN" || (job.payment_method === "CASH" && !job.paid)) &&
+    job.payment_status === "COLLECTED_BY_TECHNICIAN" &&
     job.company_handover_status !== "VERIFIED";
 
+  // Use only actual recorded cash collection amounts. No hardcoded fallback.
   const collectedAmt =
     job.amount_collected ??
     job.collected_amount ??
-    (isCashHandoverPending ? 301 : null);
+    null;
 
   const hasNextOperationalAction =
     ["SCHEDULED", "ASSIGNED"].includes(job.state) ||
@@ -369,7 +371,13 @@ export function TechnicianActiveJob({
                   <div>
                     <strong>Company Cash Handover Required:</strong>
                     <div style={{ marginTop: "4px", lineHeight: "1.5" }}>
-                      Physically deposit collected cash of <strong>₹{collectedAmt ?? 0}</strong> at the operations center at shift end. Cash accountability remains assigned to you until verified by operations staff.
+                      Physically deposit collected cash
+                      {collectedAmt != null ? (
+                        <> of <strong>₹{collectedAmt}</strong></>
+                      ) : (
+                        <> (<strong>amount pending reconciliation</strong>)</>
+                      )}{" "}
+                      at the operations center at shift end. Cash accountability remains assigned to you until verified by operations staff.
                     </div>
                   </div>
                 </div>
@@ -406,46 +414,7 @@ export function TechnicianActiveJob({
       )}
 
       {/* Paid / Handover Status */}
-      {isCompleted && (job.paid || job.payment_status === "COLLECTED_BY_TECHNICIAN") ? (() => {
-        const isCashHandoverPending =
-          (job.payment_method === "CASH" || job.payment_status === "COLLECTED_BY_TECHNICIAN") &&
-          job.company_handover_status !== "VERIFIED";
-
-        const collectedAmt = job.amount_collected ?? job.collected_amount ?? (isCashHandoverPending ? 301 : null);
-
-        return (
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              flexWrap: "wrap",
-              gap: "10px",
-              background: "var(--status-success-bg)",
-              border: "1px solid var(--status-success-border)",
-              padding: "12px 16px",
-              borderRadius: "var(--radius-sm)",
-              margin: "16px 0"
-            }}
-          >
-            <div>
-              <span style={{ color: "#166534", fontWeight: 700 }}>
-                {isCashHandoverPending
-                  ? `✓ Customer Payment Received — Cash in Hand${collectedAmt ? ` (₹${collectedAmt})` : ""}`
-                  : "✓ Customer Payment Settled"}
-              </span>
-              <div style={{ fontSize: "12px", color: "#166534" }}>
-                {isCashHandoverPending
-                  ? "Customer balance ₹0 · Physical cash handover pending at shift end"
-                  : `Method: ${job.payment_method || "Recorded"} · Official digital receipt generated`}
-              </div>
-            </div>
-            <Button variant="secondary" size="sm" onClick={() => setReceiptOpen(true)} icon={<Receipt size={14} />}>
-              View Customer Receipt
-            </Button>
-          </div>
-        );
-      })() : isCompleted && job.payment_method === "CASH" ? (
+      {isCompleted && (isCashHandoverPending || job.paid || job.company_handover_status === "VERIFIED" || job.payment_status === "VERIFIED") ? (
         <div
           style={{
             display: "flex",
@@ -453,21 +422,29 @@ export function TechnicianActiveJob({
             justifyContent: "space-between",
             flexWrap: "wrap",
             gap: "10px",
-            background: "var(--brand-blue-subtle)",
-            border: "1px solid var(--brand-blue-border)",
+            background: "var(--status-success-bg)",
+            border: "1px solid var(--status-success-border)",
             padding: "12px 16px",
             borderRadius: "var(--radius-sm)",
             margin: "16px 0"
           }}
         >
           <div>
-            <strong style={{ color: "var(--brand-blue)" }}>Cash Collected in Hand</strong>
-            <div style={{ fontSize: "12.5px", color: "var(--ink-700)" }}>
-              Customer invoice settled (balance ₹0). Retain cash for operations reconciliation handover.
+            <span style={{ color: "#166534", fontWeight: 700 }}>
+              {isCashHandoverPending
+                ? `✓ Customer Payment Received — Cash in Hand (${collectedAmt != null ? `₹${collectedAmt}` : "Amount Pending Reconciliation"})`
+                : "✓ Customer Payment Settled"}
+            </span>
+            <div style={{ fontSize: "12px", color: "#166534" }}>
+              {isCashHandoverPending
+                ? (collectedAmt != null
+                    ? "Customer balance ₹0 · Physical cash handover pending at shift end"
+                    : "Customer balance ₹0 · Physical cash handover pending · Actual recorded collection amount unavailable")
+                : `Method: ${job.payment_method || "Recorded"} · Official digital receipt generated`}
             </div>
           </div>
           <Button variant="secondary" size="sm" onClick={() => setReceiptOpen(true)} icon={<Receipt size={14} />}>
-            View Receipt
+            View Customer Receipt
           </Button>
         </div>
       ) : null}
