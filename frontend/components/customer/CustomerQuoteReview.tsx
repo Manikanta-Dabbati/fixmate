@@ -204,10 +204,15 @@ export function CustomerQuoteReview({
           {inspectionFee > 0 ? (
             <>
               Approving this quotation waives your <strong>₹{inspectionFee}</strong> diagnostic fee entirely. Only the ₹{job.quote} quotation amount is payable upon completion. If you decline, only the ₹{inspectionFee} diagnostic fee applies.
+              {job.id.startsWith("fm-demo") && (
+                <div style={{ marginTop: "4px", fontSize: "11.5px", color: "#4D7C0F" }}>
+                  <em>Note: Diagnostic visit fee is shown here for showcase demonstration. In live workflows, unapproved fees remain strictly ₹0 until configured by operations management.</em>
+                </div>
+              )}
             </>
           ) : (
             <>
-              Approving this quotation confirms the repair total. Diagnostic inspection was included at ₹0 charge.
+              Approving this quotation confirms the repair total. Diagnostic inspection was included at ₹0 charge (Free Diagnostics).
             </>
           )}
         </div>

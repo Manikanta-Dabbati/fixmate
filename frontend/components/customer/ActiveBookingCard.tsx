@@ -117,6 +117,7 @@ export function ActiveBookingCard({
   }
 
   const isEnRoute = job.state === "ENROUTE";
+  const isCompleted = job.state === "COMPLETED";
   const techLat = tracking?.technicianLocation?.lat ?? tracking?.lat ?? null;
   const techLon = tracking?.technicianLocation?.lon ?? tracking?.lon ?? null;
   const destLat = tracking?.destination?.lat ?? tracking?.customerLat ?? job.lat ?? 17.385;
@@ -476,9 +477,9 @@ export function ActiveBookingCard({
       )}
 
       {/* Paid / Cash Collected / Provisional Receipt Badge & Action */}
-      {(job.paid || job.payment_status === "COLLECTED_BY_TECHNICIAN") ? (() => {
+      {isCompleted && (job.paid || job.payment_status === "COLLECTED_BY_TECHNICIAN") ? (() => {
         const isCashHandoverPending =
-          (job.payment_method === "CASH" || job.payment_status === "COLLECTED_BY_TECHNICIAN" || job.id.startsWith("fm-demo")) &&
+          (job.payment_method === "CASH" || job.payment_status === "COLLECTED_BY_TECHNICIAN") &&
           job.company_handover_status !== "VERIFIED";
 
         return (
@@ -516,7 +517,7 @@ export function ActiveBookingCard({
             </Button>
           </div>
         );
-      })() : job.payment_method ? (
+      })() : isCompleted && job.payment_method ? (
         <div
           style={{
             display: "flex",

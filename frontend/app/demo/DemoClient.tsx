@@ -100,6 +100,22 @@ export function DemoClient({ initialSearchParams = {} }: DemoClientProps) {
 
   const activeStage = STAGES.find(s => s.id === currentStage) || STAGES[0];
 
+  const effectiveRole = (roleParam?.toUpperCase() === "TECHNICIAN" || roleParam?.toUpperCase() === "ADMIN" || roleParam?.toUpperCase() === "CUSTOMER")
+    ? (roleParam.toUpperCase() as "CUSTOMER" | "TECHNICIAN" | "ADMIN")
+    : (activeStage.role as "CUSTOMER" | "TECHNICIAN" | "ADMIN");
+
+  const effectiveUserName =
+    effectiveRole === "TECHNICIAN"
+      ? "Ramesh Kumar (Field Technician)"
+      : effectiveRole === "ADMIN"
+      ? "Operations Control Manager"
+      : "Arjun Reddy (Customer)";
+
+  const isActuallyPaid =
+    currentStage >= 9
+      ? demoState.paid
+      : getParam("paid") === "true";
+
   const syntheticJob: Job = {
     id: demoState.bookingId,
     service: selectedService,
@@ -115,7 +131,7 @@ export function DemoClient({ initialSearchParams = {} }: DemoClientProps) {
         : currentStage === 7
         ? "QUOTED"
         : currentStage === 8
-        ? "WORKING"
+        ? (isCompletedParam ? "COMPLETED" : "WORKING")
         : currentStage >= 9
         ? "COMPLETED"
         : "REQUESTED",
@@ -132,11 +148,13 @@ export function DemoClient({ initialSearchParams = {} }: DemoClientProps) {
     tube_price: 300,
     tyre: "Tubeless",
     has_photo: true,
-    paid: demoState.paid,
-    payment_method: demoState.paid ? demoState.paymentMethod : "CASH",
-    payment_status: demoState.paid ? "COLLECTED_BY_TECHNICIAN" : null,
-    company_handover_status: demoState.paid ? "PENDING_HANDOVER" : null,
-    payment_ref: demoState.paid ? "CASH-REC-7821" : null,
+    paid: isActuallyPaid,
+    payment_method: isActuallyPaid ? (demoState.paymentMethod || "CASH") : null,
+    payment_status: isActuallyPaid ? "COLLECTED_BY_TECHNICIAN" : null,
+    company_handover_status: isActuallyPaid ? "PENDING_HANDOVER" : null,
+    payment_ref: isActuallyPaid ? "CASH-REC-7821" : null,
+    amount_collected: isActuallyPaid ? 301 : null,
+    collected_amount: isActuallyPaid ? 301 : null,
     delay_alerted: demoState.delayAlerted,
     inspection_fee: 149,
     inspection_fee_waived: demoState.quoteApproved,
@@ -211,7 +229,7 @@ export function DemoClient({ initialSearchParams = {} }: DemoClientProps) {
         </Button>
       </aside>
 
-      <Navbar currentRole={activeStage.role} userName="Showcase Reviewer" />
+      <Navbar currentRole={effectiveRole} userName={effectiveUserName} />
 
       {/* Desktop Stage Stepper Ribbon (hidden on mobile <= 768px) */}
       <div className="demo-desktop-nav">
@@ -219,6 +237,10 @@ export function DemoClient({ initialSearchParams = {} }: DemoClientProps) {
           {STAGES.map(s => {
             const isCur = s.id === currentStage;
             const isDone = s.id < currentStage;
+            const displayName =
+              s.id === 5 && effectiveRole === "TECHNICIAN"
+                ? "5. Technician Dispatch"
+                : s.name;
             return (
               <button
                 key={s.id}
@@ -227,7 +249,7 @@ export function DemoClient({ initialSearchParams = {} }: DemoClientProps) {
                 className={`demo-stage-btn ${isCur ? "active" : isDone ? "done" : ""}`}
               >
                 {isDone && <CheckCircle2 size={13} />}
-                <span>{s.name}</span>
+                <span>{displayName}</span>
               </button>
             );
           })}
@@ -239,8 +261,8 @@ export function DemoClient({ initialSearchParams = {} }: DemoClientProps) {
         <div className="demo-mobile-progress-row">
           <div className="demo-mobile-step-info">
             <span className="demo-mobile-step-counter">Step {currentStage} of {STAGES.length}</span>
-            <Badge variant={activeStage.role === "TECHNICIAN" ? "live" : activeStage.role === "ADMIN" ? "amber" : "verified"}>
-              {activeStage.role}
+            <Badge variant={effectiveRole === "TECHNICIAN" ? "live" : effectiveRole === "ADMIN" ? "amber" : "verified"}>
+              {effectiveRole} VIEW
             </Badge>
           </div>
           <div className="demo-mobile-nav-buttons">
@@ -620,7 +642,7 @@ export function DemoClient({ initialSearchParams = {} }: DemoClientProps) {
                 setCurrentStage(8);
               }}
               onDecline={() => {
-                alert("Simulated quote decline: Diagnostic fee applies.");
+                alert("Simulated quote decline: Diagnostic visit fee is illustrative in simulation (unapproved live fees remain ₹0).");
               }}
             />
           </div>
@@ -635,7 +657,12 @@ export function DemoClient({ initialSearchParams = {} }: DemoClientProps) {
               job={{
                 ...syntheticJob,
                 state: isCompletedParam ? "COMPLETED" : "WORKING",
-                paid: isCompletedParam ? true : demoState.paid
+                paid: isCompletedParam ? true : syntheticJob.paid,
+                payment_method: isCompletedParam ? "CASH" : syntheticJob.payment_method,
+                payment_status: isCompletedParam ? "COLLECTED_BY_TECHNICIAN" : syntheticJob.payment_status,
+                company_handover_status: isCompletedParam ? "PENDING_HANDOVER" : syntheticJob.company_handover_status,
+                amount_collected: isCompletedParam ? 301 : syntheticJob.amount_collected,
+                collected_amount: isCompletedParam ? 301 : syntheticJob.collected_amount
               }}
               csrf="demo-csrf"
               currentUserName="Ramesh Kumar"
