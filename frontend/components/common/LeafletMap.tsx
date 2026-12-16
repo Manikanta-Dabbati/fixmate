@@ -28,6 +28,11 @@ type LeafletGlobal = {
   marker: (latlng: [number, number], options?: unknown) => LeafletMarker;
   polyline: (latlngs: [number, number][], options?: unknown) => LeafletPolyline;
   latLngBounds: (points: [number, number][]) => unknown;
+  Icon?: {
+    Default?: {
+      imagePath?: string;
+    };
+  };
 };
 
 declare global {
@@ -60,12 +65,26 @@ export function LeafletMap({
   const destMarkerRef = useRef<LeafletMarker | null>(null);
   const techMarkerRef = useRef<LeafletMarker | null>(null);
   const polylineRef = useRef<LeafletPolyline | null>(null);
+  const invalidateTimerRef = useRef<NodeJS.Timeout | null>(null);
   const [leafletLoaded, setLeafletLoaded] = useState(
     () => typeof window !== "undefined" && Boolean(window.L)
   );
 
   useEffect(() => {
-    if (typeof window === "undefined" || window.L) return;
+    if (typeof window === "undefined") return;
+
+    if (window.L) {
+      if (window.L.Icon?.Default) {
+        window.L.Icon.Default.imagePath = "https://unpkg.com/leaflet@1.9.4/dist/images/";
+      }
+      if (!leafletLoaded) {
+        const timer = setTimeout(() => {
+          setLeafletLoaded(true);
+        }, 0);
+        return () => clearTimeout(timer);
+      }
+      return;
+    }
 
     if (!document.getElementById("leaflet-css")) {
       const link = document.createElement("link");
@@ -76,7 +95,12 @@ export function LeafletMap({
     }
 
     let script = document.getElementById("leaflet-js") as HTMLScriptElement;
-    const onLoad = () => setLeafletLoaded(true);
+    const onLoad = () => {
+      if (window.L?.Icon?.Default) {
+        window.L.Icon.Default.imagePath = "https://unpkg.com/leaflet@1.9.4/dist/images/";
+      }
+      setLeafletLoaded(true);
+    };
 
     if (!script) {
       script = document.createElement("script");
@@ -92,7 +116,7 @@ export function LeafletMap({
     return () => {
       script?.removeEventListener("load", onLoad);
     };
-  }, []);
+  }, [leafletLoaded]);
 
   useEffect(() => {
     if (!leafletLoaded || !mapContainerRef.current) return;
@@ -114,21 +138,28 @@ export function LeafletMap({
       }).addTo(map);
 
       mapInstanceRef.current = map;
-      setTimeout(() => {
-        map.invalidateSize();
+      if (invalidateTimerRef.current) clearTimeout(invalidateTimerRef.current);
+      invalidateTimerRef.current = setTimeout(() => {
+        if (mapInstanceRef.current) {
+          try {
+            mapInstanceRef.current.invalidateSize();
+          } catch {
+            // ignore
+          }
+        }
       }, 250);
     }
 
     const map = mapInstanceRef.current;
     if (!map) return;
 
-    // Customer / Destination Marker
+    // Customer / Destination Marker (Crisp SVG Pin)
     const destIcon = L.divIcon({
       className: "fixmate-dest-pin",
-      html: '<div style="background:#147D83;color:white;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(0,0,0,0.3);font-size:16px;border:2px solid white;font-weight:bold;">⚑</div>',
-      iconSize: [32, 32],
-      iconAnchor: [16, 16],
-      popupAnchor: [0, -16]
+      html: '<div style="background:#111827;color:white;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(0,0,0,0.3);border:2px solid #ffffff;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg></div>',
+      iconSize: [34, 34],
+      iconAnchor: [17, 17],
+      popupAnchor: [0, -17]
     });
 
     if (!destMarkerRef.current) {
@@ -136,18 +167,22 @@ export function LeafletMap({
         .addTo(map)
         .bindPopup("<strong>Service Destination</strong><br/>Customer Location");
     } else {
-      destMarkerRef.current.setLatLng([customerLat, customerLon]);
+      try {
+        destMarkerRef.current.setLatLng([customerLat, customerLon]);
+      } catch {
+        // ignore
+      }
     }
 
-    // Technician Marker
+    // Technician Marker (Electric Blue Vehicle Marker)
     if (technicianLat != null && technicianLon != null) {
-      const pinColor = stale ? "#F2A34A" : "#10243A";
+      const pinColor = stale ? "#D97706" : "#3B5BFE";
       const techIcon = L.divIcon({
         className: "fixmate-tech-pin",
-        html: `<div style="background:${pinColor};color:white;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(0,0,0,0.35);font-size:18px;border:2px solid white;">🛵</div>`,
-        iconSize: [34, 34],
-        iconAnchor: [17, 17],
-        popupAnchor: [0, -17]
+        html: `<div style="background:${pinColor};color:white;width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(59,91,254,0.4);border:2.5px solid white;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg></div>`,
+        iconSize: [38, 38],
+        iconAnchor: [19, 19],
+        popupAnchor: [0, -19]
       });
 
       if (!techMarkerRef.current) {
@@ -159,8 +194,12 @@ export function LeafletMap({
             }`
           );
       } else {
-        techMarkerRef.current.setLatLng([technicianLat, technicianLon]);
-        techMarkerRef.current.setIcon(techIcon);
+        try {
+          techMarkerRef.current.setLatLng([technicianLat, technicianLon]);
+          techMarkerRef.current.setIcon(techIcon);
+        } catch {
+          // ignore
+        }
       }
 
       if (!polylineRef.current) {
@@ -170,17 +209,21 @@ export function LeafletMap({
             [customerLat, customerLon]
           ],
           {
-            color: "#147D83",
-            weight: 3,
-            opacity: 0.8,
+            color: "#3B5BFE",
+            weight: 3.5,
+            opacity: 0.85,
             dashArray: "6, 8"
           }
         ).addTo(map);
       } else {
-        polylineRef.current.setLatLngs([
-          [technicianLat, technicianLon],
-          [customerLat, customerLon]
-        ]);
+        try {
+          polylineRef.current.setLatLngs([
+            [technicianLat, technicianLon],
+            [customerLat, customerLon]
+          ]);
+        } catch {
+          // ignore
+        }
       }
 
       try {
@@ -193,14 +236,26 @@ export function LeafletMap({
         // bounds fallback
       }
     } else {
-      map.setView([customerLat, customerLon], 14);
+      try {
+        map.setView([customerLat, customerLon], 14);
+      } catch {
+        // ignore
+      }
     }
   }, [leafletLoaded, customerLat, customerLon, technicianLat, technicianLon, technicianName, stale]);
 
   useEffect(() => {
     return () => {
+      if (invalidateTimerRef.current) {
+        clearTimeout(invalidateTimerRef.current);
+        invalidateTimerRef.current = null;
+      }
       if (mapInstanceRef.current) {
-        mapInstanceRef.current.remove();
+        try {
+          mapInstanceRef.current.remove();
+        } catch {
+          // ignore
+        }
         mapInstanceRef.current = null;
         destMarkerRef.current = null;
         techMarkerRef.current = null;
@@ -215,48 +270,14 @@ export function LeafletMap({
       style={{
         position: "relative",
         width: "100%",
-        height: "280px",
-        borderRadius: "10px",
+        height: "300px",
+        borderRadius: "var(--radius-md)",
         overflow: "hidden",
-        background: "var(--color-surface)",
-        border: "1px solid var(--color-border)"
+        border: "1px solid var(--border-subtle)",
+        background: "#F3F4F6"
       }}
     >
-      {!leafletLoaded && (
-        <div
-          style={{
-            position: "absolute",
-            inset: 0,
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: "10px",
-            background: "linear-gradient(135deg, #f8fafc 0%, #edf2f7 100%)",
-            color: "var(--color-primary-navy)",
-            fontSize: "13px"
-          }}
-        >
-          <div
-            style={{
-              width: "44px",
-              height: "44px",
-              borderRadius: "50%",
-              background: "rgba(20, 125, 131, 0.12)",
-              display: "grid",
-              placeItems: "center",
-              fontSize: "22px",
-              boxShadow: "0 0 12px rgba(20, 125, 131, 0.2)"
-            }}
-          >
-            🗺️
-          </div>
-          <span style={{ fontWeight: 600, color: "var(--color-primary-teal)" }}>
-            Calibrating Hyderabad dispatch map…
-          </span>
-        </div>
-      )}
-      <div ref={mapContainerRef} style={{ width: "100%", height: "100%" }} />
+      <div ref={mapContainerRef} style={{ width: "100%", height: "100%", overflow: "hidden" }} />
     </div>
   );
 }

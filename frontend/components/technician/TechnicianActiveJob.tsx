@@ -10,6 +10,16 @@ import { TechnicianOfferCard } from "./TechnicianOfferCard";
 import { InBookingChatModal } from "@/components/customer/InBookingChatModal";
 import { DigitalReceiptModal } from "@/components/customer/DigitalReceiptModal";
 import { PaymentPanel } from "@/components/customer/PaymentPanel";
+import {
+  MessageSquare,
+  Navigation,
+  CheckCircle2,
+  FileText,
+  Receipt,
+  Camera,
+  Clock,
+  AlertTriangle
+} from "lucide-react";
 
 interface TechnicianActiveJobProps {
   job: Job;
@@ -51,15 +61,34 @@ export function TechnicianActiveJob({
   const isQuoted = job.state === "QUOTED";
   const isCompleted = job.state === "COMPLETED";
 
+  // Pending cash handover displays ONLY when confirmed server payment status is
+  // COLLECTED_BY_TECHNICIAN and company handover is not verified. Never solely on payment_method="CASH".
+  const isCashHandoverPending =
+    job.payment_status === "COLLECTED_BY_TECHNICIAN" &&
+    job.company_handover_status !== "VERIFIED";
+
+  // Use only actual recorded cash collection amounts. No hardcoded fallback.
+  const collectedAmt =
+    job.amount_collected ??
+    job.collected_amount ??
+    null;
+
+  const hasNextOperationalAction =
+    ["SCHEDULED", "ASSIGNED"].includes(job.state) ||
+    isEnRoute ||
+    isArrived ||
+    isQuoted ||
+    isWorking ||
+    (isCompleted && isCashHandoverPending);
+
   return (
     <article
+      className="card"
       style={{
-        background: "#ffffff",
-        border: "1px solid var(--color-border)",
-        borderRadius: "12px",
-        padding: "20px",
-        marginBottom: "20px",
-        boxShadow: "0 2px 8px rgba(0,0,0,0.04)"
+        padding: "24px",
+        marginBottom: "24px",
+        borderRadius: "var(--radius-lg)",
+        border: "1px solid var(--border-subtle)"
       }}
     >
       {/* Header */}
@@ -69,13 +98,13 @@ export function TechnicianActiveJob({
           justifyContent: "space-between",
           alignItems: "flex-start",
           flexWrap: "wrap",
-          gap: "10px",
-          marginBottom: "16px"
+          gap: "12px",
+          marginBottom: "18px"
         }}
       >
         <div>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
-            <h3 style={{ margin: 0, fontSize: "18px", color: "var(--color-primary-navy)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "4px" }}>
+            <h3 style={{ margin: 0, fontSize: "19px", fontWeight: 700, color: "var(--ink-900)" }}>
               {job.service}
             </h3>
             <Badge
@@ -92,8 +121,8 @@ export function TechnicianActiveJob({
               {job.state.replace("_", " ")}
             </Badge>
           </div>
-          <div style={{ fontSize: "12px", color: "var(--color-text-secondary)" }}>
-            Job ID: <span style={{ fontFamily: "monospace" }}>{job.id.slice(0, 8)}…</span>
+          <div style={{ fontSize: "12.5px", color: "var(--ink-500)" }}>
+            Job ID: <span style={{ fontFamily: "var(--font-mono)", color: "var(--ink-700)" }}>{job.id}</span>
           </div>
         </div>
 
@@ -102,66 +131,75 @@ export function TechnicianActiveJob({
             variant="outline"
             size="sm"
             onClick={() => setChatOpen(true)}
-            style={{ display: "flex", alignItems: "center", gap: "6px" }}
+            icon={<MessageSquare size={14} />}
           >
-            <span>💬</span> Chat with Customer
+            Chat with Customer
           </Button>
         </div>
       </div>
 
       {/* Status Stepper */}
-      <div style={{ margin: "14px 0 20px" }}>
+      <div style={{ margin: "16px 0 24px" }}>
         <StatusStepper currentState={job.state} />
       </div>
 
       {/* Customer Location & Problem Box */}
       <div
         style={{
-          background: "var(--color-surface)",
-          border: "1px solid var(--color-border)",
-          borderRadius: "8px",
-          padding: "14px",
-          marginBottom: "16px",
+          background: "var(--bg-subtle)",
+          border: "1px solid var(--border-subtle)",
+          borderRadius: "var(--radius-md)",
+          padding: "16px",
+          marginBottom: "20px",
           display: "grid",
           gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-          gap: "12px",
-          fontSize: "13px"
+          gap: "14px",
+          fontSize: "13.5px"
         }}
       >
         <div>
-          <strong style={{ color: "var(--color-text-secondary)" }}>Customer Destination:</strong>
-          <div style={{ marginTop: "2px", fontWeight: 500 }}>{job.address}</div>
-          <small style={{ color: "var(--color-text-secondary)" }}>
+          <span style={{ color: "var(--ink-500)", display: "block", fontSize: "12px", marginBottom: "2px" }}>
+            Customer Destination
+          </span>
+          <div style={{ fontWeight: 600, color: "var(--ink-900)" }}>{job.address}</div>
+          <small style={{ color: "var(--ink-500)" }}>
             Coordinates: {job.lat.toFixed(4)}, {job.lon.toFixed(4)}
           </small>
         </div>
 
         <div>
-          <strong style={{ color: "var(--color-text-secondary)" }}>Issue Details:</strong>
-          <div style={{ marginTop: "2px" }}>{job.issue}</div>
+          <span style={{ color: "var(--ink-500)", display: "block", fontSize: "12px", marginBottom: "2px" }}>
+            Issue Details
+          </span>
+          <div style={{ color: "var(--ink-900)" }}>{job.issue}</div>
         </div>
 
         {job.inspection_fee != null && (
           <div>
-            <strong style={{ color: "var(--color-text-secondary)" }}>Inspection Fee:</strong>
-            <div style={{ marginTop: "2px", fontWeight: 600, color: "var(--color-primary-teal)" }}>
+            <span style={{ color: "var(--ink-500)", display: "block", fontSize: "12px", marginBottom: "2px" }}>
+              Inspection Fee
+            </span>
+            <div style={{ fontWeight: 600, color: "var(--brand-blue)" }}>
               ₹{job.inspection_fee}{" "}
-              {job.inspection_fee_waived ? "(Credit applied if quote approved)" : ""}
+              {job.inspection_fee_waived ? "(Credit applied upon quote approval)" : ""}
             </div>
           </div>
         )}
 
         {job.has_photo && (
           <div>
-            <strong style={{ color: "var(--color-text-secondary)" }}>Customer Photo:</strong>
-            <div style={{ marginTop: "2px" }}>
+            <span style={{ color: "var(--ink-500)", display: "block", fontSize: "12px", marginBottom: "2px" }}>
+              Customer Photo
+            </span>
+            <div>
               <a
                 href={`${apiPrefix}/bookings/${job.id}/photo`}
                 target="_blank"
                 rel="noreferrer"
-                style={{ color: "var(--color-primary-teal)", textDecoration: "underline" }}
+                style={{ color: "var(--brand-blue)", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: "4px" }}
               >
-                📷 View attached photo
+                <Camera size={14} />
+                <span>View Attached Photo</span>
               </a>
             </div>
           </div>
@@ -169,144 +207,188 @@ export function TechnicianActiveJob({
       </div>
 
       {/* Stage Actions */}
-      <div
-        style={{
-          background: "#F8FAFC",
-          border: "1px solid #E2E8F0",
-          borderRadius: "10px",
-          padding: "14px",
-          marginBottom: "16px"
-        }}
-      >
-        <div style={{ fontSize: "12px", color: "var(--color-text-secondary)", marginBottom: "8px" }}>
-          <strong>Field Operations Action Required:</strong>
-        </div>
+      {hasNextOperationalAction && (
+        <div
+          style={{
+            background: "var(--bg-card)",
+            border: "1.5px solid var(--brand-blue)",
+            borderRadius: "var(--radius-md)",
+            padding: "18px",
+            marginBottom: "20px"
+          }}
+        >
+          <div style={{ fontSize: "12.5px", color: "var(--ink-600)", marginBottom: "12px" }}>
+            <strong>Next Required Operational Action:</strong>
+          </div>
 
-        <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
-          {["SCHEDULED", "ASSIGNED"].includes(job.state) && (
-            <>
-              <Button
-                variant="primary"
-                disabled={busy}
-                loading={busy}
-                onClick={() => void onAction(job, "enroute")}
-                style={{ flex: 1, minWidth: "150px" }}
-              >
-                🛵 Start Journey (On the Way)
-              </Button>
-              <Button
-                variant="secondary"
-                disabled={busy}
-                onClick={() => void onAction(job, "arrive")}
-                style={{ flex: 1, minWidth: "150px" }}
-              >
-                Arrive at Location
-              </Button>
-            </>
-          )}
+          <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
+            {["SCHEDULED", "ASSIGNED"].includes(job.state) && (
+              <>
+                <Button
+                  variant="primary"
+                  size="lg"
+                  disabled={busy}
+                  loading={busy}
+                  onClick={() => void onAction(job, "enroute")}
+                  icon={<Navigation size={18} />}
+                  style={{ flex: 1, minWidth: "180px" }}
+                >
+                  Start Journey (Depart Now)
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  disabled={busy}
+                  onClick={() => void onAction(job, "arrive")}
+                  style={{ flex: 1, minWidth: "160px" }}
+                >
+                  Arrive at Location
+                </Button>
+              </>
+            )}
 
-          {isEnRoute && (
-            <>
-              <div
-                style={{
-                  width: "100%",
-                  background: "#E6F4F5",
-                  border: "1px solid #B2E3E5",
-                  padding: "8px 12px",
-                  borderRadius: "6px",
-                  fontSize: "12px",
-                  color: "var(--color-primary-teal)",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "6px",
-                  marginBottom: "8px"
-                }}
-              >
-                <span>📡</span> Live high-accuracy GPS coordinates are streaming to customer every 20 seconds.
+            {isEnRoute && (
+              <div style={{ width: "100%" }}>
+                <div
+                  style={{
+                    background: "var(--brand-blue-subtle)",
+                    border: "1px solid var(--brand-blue-border)",
+                    padding: "10px 14px",
+                    borderRadius: "var(--radius-sm)",
+                    fontSize: "12.5px",
+                    color: "var(--brand-blue)",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    marginBottom: "12px"
+                  }}
+                >
+                  <Clock size={16} />
+                  <span>Live high-accuracy GPS coordinates are streaming to customer destination map.</span>
+                </div>
+                <Button
+                  variant="primary"
+                  size="lg"
+                  fullWidth
+                  disabled={busy}
+                  loading={busy}
+                  onClick={() => void onAction(job, "arrive")}
+                  icon={<CheckCircle2 size={18} />}
+                >
+                  Confirm Arrival at Customer Location
+                </Button>
               </div>
-              <Button
-                variant="primary"
-                fullWidth
-                disabled={busy}
-                loading={busy}
-                onClick={() => void onAction(job, "arrive")}
-              >
-                ✓ Mark Arrived at Customer Location
-              </Button>
-            </>
-          )}
+            )}
 
-          {isArrived && (
-            <div style={{ display: "flex", gap: "10px", width: "100%", flexWrap: "wrap" }}>
-              <Button
-                variant="amber"
-                onClick={() => setShowQuoteBuilder(prev => !prev)}
-                style={{ flex: 1, minWidth: "160px" }}
-              >
-                {showQuoteBuilder ? "Hide Quotation Builder" : "📋 Create / Edit Quotation"}
-              </Button>
-              <Button
-                variant="primary"
-                disabled={busy}
-                onClick={() => void onAction(job, "complete")}
-                style={{ flex: 1, minWidth: "160px" }}
-              >
-                Start Service / Complete
-              </Button>
-            </div>
-          )}
-
-          {isQuoted && (
-            <div style={{ width: "100%" }}>
-              <div
-                style={{
-                  background: "#FFFBEB",
-                  border: "1px solid #FDE68A",
-                  padding: "10px 14px",
-                  borderRadius: "8px",
-                  marginBottom: "10px",
-                  fontSize: "13px",
-                  color: "#92400E"
-                }}
-              >
-                <strong>Quotation Submitted (₹{job.quote}):</strong> Awaiting customer review and
-                in-app approval.
+            {isArrived && (
+              <div style={{ display: "flex", gap: "12px", width: "100%", flexWrap: "wrap" }}>
+                <Button
+                  variant="amber"
+                  size="lg"
+                  onClick={() => setShowQuoteBuilder(prev => !prev)}
+                  icon={<FileText size={18} />}
+                  style={{ flex: 1, minWidth: "180px" }}
+                >
+                  {showQuoteBuilder ? "Hide Quote Builder" : "Create Itemized Quotation"}
+                </Button>
+                <Button
+                  variant="primary"
+                  size="lg"
+                  disabled={busy}
+                  onClick={() => void onAction(job, "complete")}
+                  icon={<CheckCircle2 size={18} />}
+                  style={{ flex: 1, minWidth: "180px" }}
+                >
+                  Complete Standard Repair
+                </Button>
               </div>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setShowQuoteBuilder(prev => !prev)}
-              >
-                {showQuoteBuilder ? "Hide Quotation Details" : "Edit Quotation"}
-              </Button>
-            </div>
-          )}
+            )}
 
-          {isWorking && (
-            <div style={{ display: "flex", gap: "10px", width: "100%", flexWrap: "wrap" }}>
-              <Button
-                variant="primary"
-                disabled={busy}
-                loading={busy}
-                onClick={() => void onAction(job, "complete")}
-                style={{ flex: 1, minWidth: "180px", fontWeight: "bold" }}
-              >
-                ✓ Mark Repair Work Completed
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setShowQuoteBuilder(prev => !prev)}
-              >
-                Quotation Scope
-              </Button>
-            </div>
-          )}
+            {isQuoted && (
+              <div style={{ width: "100%" }}>
+                <div
+                  style={{
+                    background: "var(--status-warning-bg)",
+                    border: "1px solid var(--status-warning-border)",
+                    padding: "12px 16px",
+                    borderRadius: "var(--radius-sm)",
+                    marginBottom: "12px",
+                    fontSize: "13.5px",
+                    color: "#92400E"
+                  }}
+                >
+                  <strong>Quotation Submitted (₹{job.quote}):</strong> Awaiting customer review and in-app approval before starting repair work.
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setShowQuoteBuilder(prev => !prev)}
+                >
+                  {showQuoteBuilder ? "Hide Quotation Details" : "Edit Quotation Items"}
+                </Button>
+              </div>
+            )}
+
+            {isWorking && (
+              <div style={{ display: "flex", gap: "12px", width: "100%", flexWrap: "wrap" }}>
+                <Button
+                  variant="primary"
+                  size="lg"
+                  disabled={busy}
+                  loading={busy}
+                  onClick={() => void onAction(job, "complete")}
+                  icon={<CheckCircle2 size={18} />}
+                  style={{ flex: 1, minWidth: "200px", fontWeight: 700 }}
+                >
+                  Mark Repair Work Completed
+                </Button>
+                <Button
+                  variant="outline"
+                  size="lg"
+                  onClick={() => setShowQuoteBuilder(prev => !prev)}
+                >
+                  View Approved Scope
+                </Button>
+              </div>
+            )}
+
+            {isCompleted && isCashHandoverPending && (
+              <div style={{ width: "100%" }}>
+                <div
+                  style={{
+                    background: "var(--status-warning-bg)",
+                    border: "1px solid var(--status-warning-border)",
+                    padding: "14px 16px",
+                    borderRadius: "var(--radius-sm)",
+                    fontSize: "13px",
+                    color: "#92400E",
+                    display: "flex",
+                    alignItems: "flex-start",
+                    gap: "10px"
+                  }}
+                >
+                  <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: "2px" }} />
+                  <div>
+                    <strong>Company Cash Handover Required:</strong>
+                    <div style={{ marginTop: "4px", lineHeight: "1.5" }}>
+                      Physically deposit collected cash
+                      {collectedAmt != null ? (
+                        <> of <strong>₹{collectedAmt}</strong></>
+                      ) : (
+                        <> (<strong>amount pending reconciliation</strong>)</>
+                      )}{" "}
+                      at the operations center at shift end. Cash accountability remains assigned to you until verified by operations staff.
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
-      {/* Itemized Quotation Builder Accordion */}
-      {(showQuoteBuilder || (["ARRIVED", "QUOTED", "WORKING"].includes(job.state) && showQuoteBuilder)) && (
+      {/* Itemized Quotation Builder */}
+      {showQuoteBuilder && (
         <ItemizedQuoteBuilder
           job={job}
           onQuoteSubmit={async (items, notes) => {
@@ -320,8 +402,8 @@ export function TechnicianActiveJob({
       )}
 
       {/* Cash Collection & Settlement */}
-      {((isCompleted && !job.paid) ||
-        (isArrived && job.inspection_fee && !job.inspection_fee_waived && !job.paid)) && (
+      {((isCompleted && !job.paid && job.payment_status !== "COLLECTED_BY_TECHNICIAN") ||
+        (isArrived && job.inspection_fee && !job.inspection_fee_waived && !job.paid && job.payment_status !== "COLLECTED_BY_TECHNICIAN")) && (
         <PaymentPanel
           job={job}
           csrf={csrf}
@@ -332,54 +414,37 @@ export function TechnicianActiveJob({
       )}
 
       {/* Paid / Handover Status */}
-      {job.paid ? (
+      {isCompleted && (isCashHandoverPending || job.paid || job.company_handover_status === "VERIFIED" || job.payment_status === "VERIFIED") ? (
         <div
           style={{
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
             flexWrap: "wrap",
-            gap: "8px",
-            background: "#F0FDF4",
-            border: "1px solid #DCFCE7",
-            padding: "10px 14px",
-            borderRadius: "8px",
-            margin: "12px 0"
+            gap: "10px",
+            background: "var(--status-success-bg)",
+            border: "1px solid var(--status-success-border)",
+            padding: "12px 16px",
+            borderRadius: "var(--radius-sm)",
+            margin: "16px 0"
           }}
         >
           <div>
-            <span style={{ color: "#166534", fontWeight: "bold" }}>✓ Customer Payment Settled</span>
+            <span style={{ color: "#166534", fontWeight: 700 }}>
+              {isCashHandoverPending
+                ? `✓ Customer Payment Received — Cash in Hand (${collectedAmt != null ? `₹${collectedAmt}` : "Amount Pending Reconciliation"})`
+                : "✓ Customer Payment Settled"}
+            </span>
             <div style={{ fontSize: "12px", color: "#166534" }}>
-              Method: {job.payment_method || "Recorded"} · Receipt verified
+              {isCashHandoverPending
+                ? (collectedAmt != null
+                    ? "Customer balance ₹0 · Physical cash handover pending at shift end"
+                    : "Customer balance ₹0 · Physical cash handover pending · Actual recorded collection amount unavailable")
+                : `Method: ${job.payment_method || "Recorded"} · Official digital receipt generated`}
             </div>
           </div>
-          <Button variant="secondary" size="sm" onClick={() => setReceiptOpen(true)}>
-            🧾 View Customer Receipt
-          </Button>
-        </div>
-      ) : job.payment_method === "CASH" ? (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: "8px",
-            background: "#E0F2FE",
-            border: "1px solid #BAE6FD",
-            padding: "10px 14px",
-            borderRadius: "8px",
-            margin: "12px 0"
-          }}
-        >
-          <div>
-            <strong style={{ color: "#0369A1" }}>💵 Cash Collected in Hand</strong>
-            <div style={{ fontSize: "12px", color: "#0284C7" }}>
-              Customer invoice settled. Hand over collected cash to Fixmate operations for reconciliation.
-            </div>
-          </div>
-          <Button variant="secondary" size="sm" onClick={() => setReceiptOpen(true)}>
-            🧾 View Receipt
+          <Button variant="secondary" size="sm" onClick={() => setReceiptOpen(true)} icon={<Receipt size={14} />}>
+            View Customer Receipt
           </Button>
         </div>
       ) : null}

@@ -2,76 +2,35 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Home, Zap, Briefcase } from "lucide-react";
 
 export function BottomNav() {
   const pathname = usePathname();
 
   return (
-    <nav
-      className="mobile-bottom-nav"
-      style={{
-        display: "none",
-        position: "fixed",
-        bottom: 0,
-        left: 0,
-        right: 0,
-        background: "#ffffff",
-        borderTop: "1px solid var(--color-border)",
-        padding: "8px 16px",
-        zIndex: 40,
-        justifyContent: "space-around",
-        alignItems: "center",
-        boxShadow: "0 -2px 10px rgba(0,0,0,0.05)"
-      }}
-    >
+    <nav className="mobile-bottom-nav" aria-label="Mobile Navigation">
       <Link
         href="/"
-        style={{
-          textDecoration: "none",
-          color: pathname === "/" ? "var(--color-primary-teal)" : "var(--color-text-secondary)",
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          fontSize: "11px",
-          fontWeight: 600,
-          gap: "2px"
-        }}
+        className={`bottom-nav-item ${pathname === "/" ? "active" : ""}`}
       >
-        <span style={{ fontSize: "18px" }}>🏠</span>
+        <Home size={20} />
         <span>Home</span>
       </Link>
 
       <Link
         href="/workspace?service=Puncture+assistance"
-        style={{
-          textDecoration: "none",
-          color: "var(--color-accent-amber)",
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          fontSize: "11px",
-          fontWeight: 600,
-          gap: "2px"
-        }}
+        className={`bottom-nav-item ${pathname?.includes("Puncture") ? "active" : ""}`}
+        style={{ color: "#D97706" }}
       >
-        <span style={{ fontSize: "18px" }}>🚨</span>
-        <span>Emergency</span>
+        <Zap size={20} style={{ color: "#D97706" }} />
+        <span>Puncture</span>
       </Link>
 
       <Link
         href="/workspace"
-        style={{
-          textDecoration: "none",
-          color: pathname === "/workspace" ? "var(--color-primary-teal)" : "var(--color-text-secondary)",
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          fontSize: "11px",
-          fontWeight: 600,
-          gap: "2px"
-        }}
+        className={`bottom-nav-item ${pathname === "/workspace" ? "active" : ""}`}
       >
-        <span style={{ fontSize: "18px" }}>📋</span>
+        <Briefcase size={20} />
         <span>Workspace</span>
       </Link>
     </nav>

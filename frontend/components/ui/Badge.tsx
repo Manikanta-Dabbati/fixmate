@@ -1,6 +1,6 @@
 import React from "react";
 
-export type BadgeVariant = "live" | "stale" | "pending" | "verified" | "danger" | "neutral" | "amber";
+export type BadgeVariant = "live" | "stale" | "pending" | "verified" | "danger" | "neutral" | "amber" | "lime";
 
 interface BadgeProps {
   variant?: BadgeVariant;
@@ -19,7 +19,7 @@ export const Badge: React.FC<BadgeProps> = ({
 }) => {
   return (
     <span className={`badge badge-${variant} ${className}`.trim()} style={style}>
-      {icon && <span style={{ display: "inline-grid", placeItems: "center" }}>{icon}</span>}
+      {icon && <span style={{ display: "inline-flex", alignItems: "center" }}>{icon}</span>}
       {children}
     </span>
   );

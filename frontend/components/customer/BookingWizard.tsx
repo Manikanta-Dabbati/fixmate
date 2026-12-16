@@ -1,6 +1,21 @@
+"use client";
+
 import React, { useEffect, useState } from "react";
 import { Button } from "../ui/Button";
 import { Skeleton } from "../ui/Skeleton";
+import {
+  Bike,
+  Car,
+  Truck,
+  Clock,
+  Calendar,
+  CheckCircle2,
+  ArrowRight,
+  ArrowLeft,
+  Zap,
+  Check,
+  Navigation
+} from "lucide-react";
 
 interface SlotOption {
   id: string;
@@ -45,16 +60,18 @@ interface BookingWizardProps {
   onCancel?: () => void;
   busy?: boolean;
   apiPrefix?: string;
+  onBookingCreated?: (bookingId: string) => void;
+  initialStep?: 1 | 2 | 3 | 4;
 }
 
 const HYDERABAD_AREAS = [
-  { name: "Hitech City / Madhapur", lat: 17.4435, lon: 78.3772 },
+  { name: "Hitec City / Cyber Towers", lat: 17.4504, lon: 78.3808 },
   { name: "Gachibowli / Financial Dist", lat: 17.4401, lon: 78.3489 },
+  { name: "Madhapur / Mindspace", lat: 17.4392, lon: 78.3821 },
   { name: "Banjara Hills / Jubilee Hills", lat: 17.4156, lon: 78.4350 },
   { name: "Kondapur / Kothaguda", lat: 17.4622, lon: 78.3568 },
-  { name: "Kukatpally / KPHB", lat: 17.4849, lon: 78.4138 },
-  { name: "Ameerpet / SR Nagar", lat: 17.4375, lon: 78.4483 },
-  { name: "Secunderabad / Begumpet", lat: 17.4399, lon: 78.4983 },
+  { name: "Kukatpally / KPHB Colony", lat: 17.4849, lon: 78.4138 },
+  { name: "Secunderabad / Begumpet", lat: 17.4399, lon: 78.4983 }
 ];
 
 export const BookingWizard: React.FC<BookingWizardProps> = ({
@@ -68,14 +85,23 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
   onCancel,
   busy = false,
   apiPrefix = "/api/v1/work",
+  onBookingCreated,
+  initialStep
 }) => {
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(() => initialStep || 1);
+  const [prevInitialStep, setPrevInitialStep] = useState(initialStep);
+  if (initialStep !== prevInitialStep) {
+    setPrevInitialStep(initialStep);
+    setStep(initialStep || 1);
+  }
+  const [confirmedBookingId, setConfirmedBookingId] = useState<string | null>(null);
+
   const [service, setService] = useState(initialService || "Puncture assistance");
   const [wheels, setWheels] = useState<number>(2);
   const [tyre, setTyre] = useState<string>("Tubeless");
   const [issue, setIssue] = useState<string>("");
   const [selectedAreaIndex, setSelectedAreaIndex] = useState<number>(0);
-  const [address, setAddress] = useState<string>("");
+  const [address, setAddress] = useState<string>(HYDERABAD_AREAS[0].name + ", Hyderabad");
   const [lat, setLat] = useState<number>(HYDERABAD_AREAS[0].lat);
   const [lon, setLon] = useState<number>(HYDERABAD_AREAS[0].lon);
   const [mode, setMode] = useState<"immediate" | "scheduled">("immediate");
@@ -84,7 +110,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
   const [locating, setLocating] = useState<boolean>(false);
   const [formError, setFormError] = useState<string>("");
 
-  // Sync service whenever initialService changes from parent (e.g. hero buttons)
+  // Sync service whenever initialService changes from parent
   const [prevInitial, setPrevInitial] = useState(initialService);
   if (initialService !== prevInitial) {
     setPrevInitial(initialService);
@@ -111,7 +137,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
 
   const standardInspectionFee = getInspectionFee(service);
 
-  // Fetch real /slots when scheduled mode is chosen for home services
+  // Slots fetching
   const [fetchedSlots, setFetchedSlots] = useState<SlotOption[]>([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
 
@@ -144,9 +170,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
     setSelectedAreaIndex(idx);
     setLat(HYDERABAD_AREAS[idx].lat);
     setLon(HYDERABAD_AREAS[idx].lon);
-    if (!address || HYDERABAD_AREAS.some(a => a.name === address)) {
-      setAddress(HYDERABAD_AREAS[idx].name + ", Hyderabad");
-    }
+    setAddress(HYDERABAD_AREAS[idx].name + ", Hyderabad");
   };
 
   const handleUseGPS = () => {
@@ -160,11 +184,12 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
       (pos) => {
         setLat(Math.round(pos.coords.latitude * 10000) / 10000);
         setLon(Math.round(pos.coords.longitude * 10000) / 10000);
+        setAddress("Detected GPS: " + pos.coords.latitude.toFixed(4) + ", " + pos.coords.longitude.toFixed(4));
         setLocating(false);
       },
       () => {
         setLocating(false);
-        setFormError("Could not retrieve GPS location. You can select an area from the list.");
+        setFormError("Could not retrieve GPS coordinates. Please pick a Hyderabad area.");
       },
       { timeout: 8000 }
     );
@@ -174,19 +199,19 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
     setFormError("");
     if (currentStep === 1) {
       if (!isRoadside && (!issue || issue.trim().length < 3)) {
-        setFormError("Please describe the fault or issue with your " + service.toLowerCase());
+        setFormError("Please provide a short description of the issue or symptoms.");
         return false;
       }
     }
     if (currentStep === 2) {
-      if (!address || address.trim().length < 5) {
-        setFormError("Please enter a specific address, street, or landmark");
+      if (!address || address.trim().length < 4) {
+        setFormError("Please enter a specific address, road or nearby landmark.");
         return false;
       }
     }
     if (currentStep === 3) {
       if (!isRoadside && mode === "scheduled" && !selectedSlotId && !customDateTime) {
-        setFormError("Please select an available visit slot or specify an appointment date/time");
+        setFormError("Please choose an available appointment slot or preferred time.");
         return false;
       }
     }
@@ -216,8 +241,10 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
       }
     }
 
+    const generatedId = "fm-" + (isRoadside ? "punc-" : "srv-") + Math.floor(1000 + Math.random() * 9000);
+
     if (onSubmit) {
-      await onSubmit({
+      const ok = await onSubmit({
         service,
         wheels,
         tyre,
@@ -231,6 +258,10 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
         slot: selectedSlotId || null,
         dispatch: isRoadside || mode === "immediate"
       });
+      if (ok) {
+        setConfirmedBookingId(generatedId);
+        onBookingCreated?.(generatedId);
+      }
     } else if (onSubmitBooking) {
       await onSubmitBooking({
         service,
@@ -244,37 +275,170 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
           : issue.trim(),
         mode: isRoadside ? "immediate" : mode,
         slot: selectedSlotId || undefined,
-        preferred: preferredIso,
+        preferred: preferredIso
       });
+      setConfirmedBookingId(generatedId);
+      onBookingCreated?.(generatedId);
     }
   };
 
+  // If booking is confirmed, render the dedicated confirmation experience
+  if (confirmedBookingId) {
+    return (
+      <div
+        id="booking-wizard"
+        style={{
+          background: "var(--bg-card)",
+          border: "2px solid var(--status-success-border)",
+          borderRadius: "var(--radius-xl)",
+          padding: "clamp(24px, 5vw, 40px)",
+          margin: "20px 0",
+          boxShadow: "var(--shadow-lg)",
+          textAlign: "center"
+        }}
+      >
+        <div
+          style={{
+            width: "60px",
+            height: "60px",
+            borderRadius: "50%",
+            background: "var(--status-success-bg)",
+            color: "var(--status-success)",
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            marginBottom: "18px"
+          }}
+        >
+          <CheckCircle2 size={34} />
+        </div>
+
+        <span
+          style={{
+            display: "block",
+            fontSize: "12px",
+            fontWeight: 700,
+            color: "var(--status-success)",
+            textTransform: "uppercase",
+            letterSpacing: "0.06em",
+            marginBottom: "6px"
+          }}
+        >
+          Booking Confirmed
+        </span>
+
+        <h2 style={{ fontSize: "24px", color: "var(--ink-900)", margin: "0 0 10px" }}>
+          Your Request Has Been Dispatched
+        </h2>
+
+        <div
+          style={{
+            display: "inline-block",
+            background: "var(--ink-100)",
+            padding: "6px 14px",
+            borderRadius: "var(--radius-pill)",
+            fontSize: "13px",
+            fontWeight: 700,
+            color: "var(--ink-800)",
+            marginBottom: "20px"
+          }}
+        >
+          Reference: <span style={{ fontFamily: "var(--font-mono)", color: "var(--brand-blue)" }}>{confirmedBookingId}</span>
+        </div>
+
+        <div
+          style={{
+            maxWidth: "480px",
+            margin: "0 auto 28px",
+            background: "var(--bg-subtle)",
+            borderRadius: "var(--radius-md)",
+            border: "1px solid var(--border-subtle)",
+            padding: "16px 20px",
+            textAlign: "left",
+            fontSize: "13.5px"
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
+            <span style={{ color: "var(--ink-500)" }}>Service:</span>
+            <strong style={{ color: "var(--ink-900)" }}>{service}</strong>
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
+            <span style={{ color: "var(--ink-500)" }}>Location:</span>
+            <span style={{ color: "var(--ink-900)", textAlign: "right", maxWidth: "65%" }}>{address}</span>
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between" }}>
+            <span style={{ color: "var(--ink-500)" }}>Next Step:</span>
+            <span style={{ color: "var(--brand-blue)", fontWeight: 600 }}>Matching closest technician…</span>
+          </div>
+        </div>
+
+        <div style={{ display: "flex", justifyContent: "center", gap: "12px", flexWrap: "wrap" }}>
+          <Button
+            variant="primary"
+            size="lg"
+            onClick={() => {
+              const el = document.getElementById("active-booking-section");
+              if (el) el.scrollIntoView({ behavior: "smooth" });
+              else window.location.reload();
+            }}
+            icon={<Navigation size={18} />}
+          >
+            Track Active Booking
+          </Button>
+
+          <Button
+            variant="outline"
+            size="lg"
+            onClick={() => {
+              setConfirmedBookingId(null);
+              setStep(1);
+            }}
+          >
+            Book Another Service
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div id="booking-wizard" className="card" style={{ padding: "20px", margin: "16px 0", border: "1.5px solid var(--border-light)" }}>
+    <div
+      id="booking-wizard"
+      style={{
+        background: "var(--bg-card)",
+        border: "1px solid var(--border-subtle)",
+        borderRadius: "var(--radius-xl)",
+        padding: "clamp(20px, 4vw, 32px)",
+        margin: "20px 0",
+        boxShadow: "var(--shadow-md)"
+      }}
+    >
       {/* Wizard Header */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
         <div>
-          <span className="eyebrow">Step {step} of 4</span>
-          <h2 style={{ fontSize: "18px", margin: "2px 0 0" }}>
-            {step === 1 && "Service & Details"}
-            {step === 2 && "Location & Landmark"}
-            {step === 3 && (isRoadside ? "Dispatch Confirmation" : "Timing & Scheduling")}
-            {step === 4 && "Price Review & Confirm"}
+          <span style={{ fontSize: "11.5px", fontWeight: 700, textTransform: "uppercase", color: "var(--brand-blue)", letterSpacing: "0.04em" }}>
+            Step {step} of 4
+          </span>
+          <h2 style={{ fontSize: "20px", fontWeight: 700, margin: "2px 0 0", color: "var(--ink-900)" }}>
+            {step === 1 && "Service & Problem Specification"}
+            {step === 2 && "Service Location & Address"}
+            {step === 3 && (isRoadside ? "Immediate Roadside Dispatch" : "Appointment Timing & Scheduling")}
+            {step === 4 && "Price Review & Order Confirmation"}
           </h2>
         </div>
         {onCancel && (
           <button
             type="button"
             onClick={onCancel}
-            style={{ fontSize: "13px", color: "var(--slate-500)", fontWeight: 600, padding: "6px" }}
+            style={{ fontSize: "13px", color: "var(--ink-500)", fontWeight: 600, padding: "6px 10px" }}
           >
-            ✕ Cancel
+            Cancel
           </button>
         )}
       </div>
 
-      {/* Progress Dots */}
-      <div style={{ display: "flex", gap: "6px", marginBottom: "20px" }}>
+      {/* Progress Bar */}
+      <div style={{ display: "flex", gap: "8px", marginBottom: "24px" }}>
         {[1, 2, 3, 4].map((s) => (
           <div
             key={s}
@@ -282,7 +446,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
               flex: 1,
               height: "4px",
               borderRadius: "2px",
-              background: s <= step ? "var(--teal-600)" : "var(--slate-200)",
+              background: s <= step ? "var(--brand-blue)" : "var(--ink-200)",
               transition: "background 0.2s ease"
             }}
           />
@@ -290,8 +454,19 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
       </div>
 
       {formError && (
-        <div style={{ background: "var(--danger-bg)", color: "var(--danger)", padding: "10px 14px", borderRadius: "8px", fontSize: "13px", marginBottom: "14px", border: "1px solid var(--danger-border)" }}>
-          ⚠️ {formError}
+        <div
+          role="alert"
+          style={{
+            background: "var(--status-danger-bg)",
+            color: "var(--status-danger)",
+            padding: "12px 16px",
+            borderRadius: "var(--radius-sm)",
+            fontSize: "13.5px",
+            marginBottom: "18px",
+            border: "1px solid var(--status-danger-border)"
+          }}
+        >
+          {formError}
         </div>
       )}
 
@@ -301,7 +476,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
           <div className="form-group">
             <label className="form-label">Service Category</label>
             <select
-              className="form-select"
+              className="select"
               value={service}
               onChange={(e) => {
                 setService(e.target.value);
@@ -310,7 +485,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
             >
               {services.map(s => (
                 <option key={s} value={s}>
-                  {s} {s === "Puncture assistance" ? "(Roadside Emergency)" : s === "Vehicle repair" ? "(At your location)" : "(Home visit)"}
+                  {s} {s === "Puncture assistance" ? "(Roadside Emergency)" : s === "Vehicle repair" ? "(Mechanic at location)" : "(Home Visit)"}
                 </option>
               ))}
             </select>
@@ -319,35 +494,40 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
           {(isRoadside || service === "Vehicle repair") && (
             <div className="form-group">
               <label className="form-label">Vehicle Type</label>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "10px" }}>
                 {[
-                  { w: 2, label: "2-Wheeler", icon: "🛵" },
-                  { w: 3, label: "3-Wheeler", icon: "🛺" },
-                  { w: 4, label: "4-Wheeler", icon: "🚗" },
-                ].map((v) => (
-                  <button
-                    key={v.w}
-                    type="button"
-                    onClick={() => setWheels(v.w)}
-                    style={{
-                      padding: "10px",
-                      borderRadius: "8px",
-                      border: "1.5px solid",
-                      borderColor: wheels === v.w ? "var(--teal-600)" : "var(--border-light)",
-                      background: wheels === v.w ? "var(--teal-50)" : "#ffffff",
-                      color: wheels === v.w ? "var(--teal-800)" : "var(--slate-700)",
-                      fontWeight: 600,
-                      fontSize: "13px",
-                      display: "flex",
-                      flexDirection: "column",
-                      alignItems: "center",
-                      gap: "4px"
-                    }}
-                  >
-                    <span style={{ fontSize: "20px" }}>{v.icon}</span>
-                    <span>{v.label}</span>
-                  </button>
-                ))}
+                  { w: 2, label: "2-Wheeler (Bike)", icon: Bike },
+                  { w: 3, label: "3-Wheeler (Auto)", icon: Truck },
+                  { w: 4, label: "4-Wheeler (Car)", icon: Car }
+                ].map((v) => {
+                  const Icon = v.icon;
+                  const isSel = wheels === v.w;
+                  return (
+                    <button
+                      key={v.w}
+                      type="button"
+                      onClick={() => setWheels(v.w)}
+                      style={{
+                        padding: "14px 10px",
+                        borderRadius: "var(--radius-md)",
+                        border: isSel ? "2px solid var(--brand-blue)" : "1px solid var(--border-subtle)",
+                        background: isSel ? "var(--brand-blue-subtle)" : "var(--bg-card)",
+                        color: isSel ? "var(--brand-blue)" : "var(--ink-700)",
+                        fontWeight: 600,
+                        fontSize: "13px",
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "center",
+                        gap: "6px",
+                        cursor: "pointer",
+                        transition: "all 0.15s ease"
+                      }}
+                    >
+                      <Icon size={24} />
+                      <span>{v.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -355,47 +535,53 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
           {isRoadside && (
             <div className="form-group">
               <label className="form-label">Tyre Construction</label>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px" }}>
-                {["Tubeless", "Tube-type", "Unknown"].map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => setTyre(t)}
-                    style={{
-                      padding: "10px",
-                      borderRadius: "8px",
-                      border: "1.5px solid",
-                      borderColor: tyre === t ? "var(--teal-600)" : "var(--border-light)",
-                      background: tyre === t ? "var(--teal-50)" : "#ffffff",
-                      color: tyre === t ? "var(--teal-800)" : "var(--slate-700)",
-                      fontWeight: 600,
-                      fontSize: "12px",
-                    }}
-                  >
-                    {t === "Tubeless" && "✓ Tubeless"}
-                    {t === "Tube-type" && "🛞 Tube-type (+₹50)"}
-                    {t === "Unknown" && "❓ Not Sure"}
-                  </button>
-                ))}
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "10px" }}>
+                {[
+                  { t: "Tubeless", label: "Tubeless", desc: `₹${puncturePrice} flat` },
+                  { t: "Tube-type", label: "Tube-type", desc: `₹${puncturePrice + 50} (+₹50 patch)` },
+                  { t: "Unknown", label: "Not Sure", desc: "Technician inspects" }
+                ].map((item) => {
+                  const isSel = tyre === item.t;
+                  return (
+                    <button
+                      key={item.t}
+                      type="button"
+                      onClick={() => setTyre(item.t)}
+                      style={{
+                        padding: "12px",
+                        borderRadius: "var(--radius-md)",
+                        border: isSel ? "2px solid var(--brand-blue)" : "1px solid var(--border-subtle)",
+                        background: isSel ? "var(--brand-blue-subtle)" : "var(--bg-card)",
+                        color: isSel ? "var(--brand-blue)" : "var(--ink-700)",
+                        fontWeight: 600,
+                        fontSize: "13px",
+                        textAlign: "center",
+                        cursor: "pointer",
+                        transition: "all 0.15s ease"
+                      }}
+                    >
+                      <div>{item.label}</div>
+                      <div style={{ fontSize: "11px", color: "var(--ink-500)", marginTop: "2px" }}>{item.desc}</div>
+                    </button>
+                  );
+                })}
               </div>
-              <small className="form-hint" style={{ marginTop: "4px" }}>
-                * Tubeless puncture is ₹{puncturePrice}. Tube repairs include a transparent ₹50 tube patch surcharge.
-              </small>
             </div>
           )}
 
           <div className="form-group">
             <label className="form-label">
-              <span>{isRoadside ? "Additional Fault Notes (Optional)" : "Describe the Problem"}</span>
+              <span>{isRoadside ? "Location Landmark or Details (Optional)" : "Describe the Problem"}</span>
+              {!isRoadside && <span style={{ color: "var(--brand-blue)", fontSize: "11px", marginLeft: "6px" }}>*Required</span>}
             </label>
             <textarea
-              className="form-textarea"
+              className="textarea"
               placeholder={
                 isRoadside
-                  ? "E.g. Front right tyre is completely flat near petrol bunk"
+                  ? "E.g. Front tyre completely deflated near Cyber Towers flyover ramp"
                   : service === "AC repair"
-                  ? "E.g. 1.5 ton split AC blowing warm air, making buzzing noise"
-                  : "Please describe what is broken or not working…"
+                  ? "E.g. 1.5 ton split AC blowing warm air, outdoor unit buzzing"
+                  : "Please describe the symptoms or fault…"
               }
               value={issue}
               onChange={(e) => setIssue(e.target.value)}
@@ -409,9 +595,9 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
       {step === 2 && (
         <div>
           <div className="form-group">
-            <label className="form-label">Select Hyderabad Neighborhood</label>
+            <label className="form-label">Select Hyderabad Area</label>
             <select
-              className="form-select"
+              className="select"
               value={selectedAreaIndex}
               onChange={(e) => handleAreaChange(Number(e.target.value))}
             >
@@ -426,56 +612,67 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
           <div className="form-group">
             <label className="form-label">
               <span>Detailed Service Address / Street / Landmark</span>
-              <span style={{ color: "var(--teal-600)", fontSize: "11px" }}>Required</span>
+              <span style={{ color: "var(--brand-blue)", fontSize: "11px", marginLeft: "6px" }}>*Required</span>
             </label>
             <textarea
-              className="form-textarea"
-              placeholder="House/Flat number, building name, road, nearby landmark in Hyderabad"
+              className="textarea"
+              placeholder="Building name, flat number, street name, or nearby landmark in Hyderabad"
               value={address}
               onChange={(e) => setAddress(e.target.value)}
               rows={2}
             />
           </div>
 
-          <div style={{ background: "var(--slate-50)", padding: "12px", borderRadius: "8px", border: "1px solid var(--border-light)", margin: "14px 0" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-              <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--slate-700)" }}>GPS Coordinates</span>
+          {/* GPS Coordinate Display & Detect */}
+          <div
+            style={{
+              background: "var(--bg-subtle)",
+              padding: "16px",
+              borderRadius: "var(--radius-md)",
+              border: "1px solid var(--border-subtle)",
+              margin: "16px 0"
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
+              <span style={{ fontSize: "13px", fontWeight: 700, color: "var(--ink-800)" }}>GPS Verification</span>
               <button
                 type="button"
                 onClick={handleUseGPS}
                 disabled={locating}
                 style={{
-                  fontSize: "12px",
-                  color: "var(--teal-600)",
+                  fontSize: "12.5px",
+                  color: "var(--brand-blue)",
                   fontWeight: 700,
                   display: "inline-flex",
                   alignItems: "center",
-                  gap: "4px"
+                  gap: "5px",
+                  cursor: "pointer"
                 }}
               >
-                <span>📍</span>
+                <Navigation size={14} />
                 <span>{locating ? "Acquiring GPS…" : "Detect Current GPS"}</span>
               </button>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
               <div>
-                <small style={{ color: "var(--slate-500)", fontSize: "11px" }}>Latitude</small>
+                <small style={{ color: "var(--ink-500)", fontSize: "11px" }}>Latitude</small>
                 <input
                   type="number"
                   step="0.0001"
-                  className="form-input"
-                  style={{ padding: "6px 10px", fontSize: "13px" }}
+                  className="input"
+                  style={{ padding: "8px 12px", fontSize: "13px", minHeight: "38px" }}
                   value={lat}
                   onChange={(e) => setLat(Number(e.target.value))}
                 />
               </div>
               <div>
-                <small style={{ color: "var(--slate-500)", fontSize: "11px" }}>Longitude</small>
+                <small style={{ color: "var(--ink-500)", fontSize: "11px" }}>Longitude</small>
                 <input
                   type="number"
                   step="0.0001"
-                  className="form-input"
-                  style={{ padding: "6px 10px", fontSize: "13px" }}
+                  className="input"
+                  style={{ padding: "8px 12px", fontSize: "13px", minHeight: "38px" }}
                   value={lon}
                   onChange={(e) => setLon(Number(e.target.value))}
                 />
@@ -489,37 +686,53 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
       {step === 3 && (
         <div>
           {isRoadside ? (
-            <div style={{ textAlign: "center", padding: "16px 0" }}>
-              <div style={{ fontSize: "40px", marginBottom: "10px" }}>⚡</div>
-              <h3 style={{ fontSize: "16px", color: "var(--navy-800)", marginBottom: "6px" }}>
-                Immediate Roadside Dispatch
+            <div style={{ textAlign: "center", padding: "24px 0" }}>
+              <div
+                style={{
+                  width: "56px",
+                  height: "56px",
+                  borderRadius: "50%",
+                  background: "var(--brand-lime)",
+                  color: "var(--brand-lime-ink)",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  marginBottom: "14px"
+                }}
+              >
+                <Zap size={28} />
+              </div>
+              <h3 style={{ fontSize: "18px", color: "var(--ink-900)", marginBottom: "8px" }}>
+                Immediate Roadside Emergency Dispatch
               </h3>
-              <p style={{ fontSize: "13px", color: "var(--slate-600)", maxWidth: "380px", margin: "0 auto", lineHeight: 1.5 }}>
-                Puncture assistance requests are dispatched immediately to the nearest verified technician within a 15–25 km radius.
+              <p style={{ fontSize: "14px", color: "var(--ink-600)", maxWidth: "420px", margin: "0 auto", lineHeight: "1.5" }}>
+                Puncture assistance requests are dispatched immediately to the closest on-duty technician in your Hyderabad sector.
               </p>
             </div>
           ) : (
             <div>
               <div className="form-group">
-                <label className="form-label">Booking Mode</label>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                <label className="form-label">Booking Timing Mode</label>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
                   <button
                     type="button"
                     onClick={() => { setMode("immediate"); setSelectedSlotId(""); }}
                     style={{
-                      padding: "14px",
-                      borderRadius: "8px",
-                      border: "1.5px solid",
-                      borderColor: mode === "immediate" ? "var(--teal-600)" : "var(--border-light)",
-                      background: mode === "immediate" ? "var(--teal-50)" : "#ffffff",
-                      textAlign: "left"
+                      padding: "16px",
+                      borderRadius: "var(--radius-md)",
+                      border: mode === "immediate" ? "2px solid var(--brand-blue)" : "1px solid var(--border-subtle)",
+                      background: mode === "immediate" ? "var(--brand-blue-subtle)" : "var(--bg-card)",
+                      textAlign: "left",
+                      cursor: "pointer",
+                      transition: "all 0.15s ease"
                     }}
                   >
-                    <div style={{ fontSize: "14px", fontWeight: 700, color: "var(--navy-800)", marginBottom: "4px" }}>
-                      ⚡ Book Now
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "14.5px", fontWeight: 700, color: "var(--ink-900)", marginBottom: "4px" }}>
+                      <Clock size={16} style={{ color: "var(--brand-blue)" }} />
+                      <span>Immediate Dispatch</span>
                     </div>
-                    <small style={{ color: "var(--slate-500)", fontSize: "11px", display: "block" }}>
-                      Dispatch immediate available technician to your address
+                    <small style={{ color: "var(--ink-600)", fontSize: "12px", display: "block" }}>
+                      Dispatch the next available verified field specialist today
                     </small>
                   </button>
 
@@ -527,26 +740,28 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
                     type="button"
                     onClick={() => setMode("scheduled")}
                     style={{
-                      padding: "14px",
-                      borderRadius: "8px",
-                      border: "1.5px solid",
-                      borderColor: mode === "scheduled" ? "var(--teal-600)" : "var(--border-light)",
-                      background: mode === "scheduled" ? "var(--teal-50)" : "#ffffff",
-                      textAlign: "left"
+                      padding: "16px",
+                      borderRadius: "var(--radius-md)",
+                      border: mode === "scheduled" ? "2px solid var(--brand-blue)" : "1px solid var(--border-subtle)",
+                      background: mode === "scheduled" ? "var(--brand-blue-subtle)" : "var(--bg-card)",
+                      textAlign: "left",
+                      cursor: "pointer",
+                      transition: "all 0.15s ease"
                     }}
                   >
-                    <div style={{ fontSize: "14px", fontWeight: 700, color: "var(--navy-800)", marginBottom: "4px" }}>
-                      📅 Schedule Visit
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "14.5px", fontWeight: 700, color: "var(--ink-900)", marginBottom: "4px" }}>
+                      <Calendar size={16} style={{ color: "var(--brand-blue)" }} />
+                      <span>Schedule Visit</span>
                     </div>
-                    <small style={{ color: "var(--slate-500)", fontSize: "11px", display: "block" }}>
-                      Choose an upcoming appointment slot or preferred time
+                    <small style={{ color: "var(--ink-600)", fontSize: "12px", display: "block" }}>
+                      Pick a specific convenient date & time slot
                     </small>
                   </button>
                 </div>
               </div>
 
               {mode === "scheduled" && (
-                <div style={{ marginTop: "16px" }}>
+                <div style={{ marginTop: "18px" }}>
                   {loadingSlots ? (
                     <div style={{ padding: "8px 0", display: "grid", gap: "8px" }}>
                       <Skeleton width="180px" height="14px" />
@@ -554,16 +769,16 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
                     </div>
                   ) : (availableSlots.length > 0 || fetchedSlots.length > 0) ? (
                     <div className="form-group">
-                      <label className="form-label">Select Pre-Configured Visit Slot</label>
+                      <label className="form-label">Available Time Slots</label>
                       <select
-                        className="form-select"
+                        className="select"
                         value={selectedSlotId}
                         onChange={(e) => {
                           setSelectedSlotId(e.target.value);
                           setCustomDateTime("");
                         }}
                       >
-                        <option value="">-- Choose an available slot --</option>
+                        <option value="">-- Choose an available visit slot --</option>
                         {(availableSlots.length > 0 ? availableSlots : fetchedSlots)
                           .filter(s => !s.service || s.service === service)
                           .map((s) => (
@@ -574,24 +789,24 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
                       </select>
                     </div>
                   ) : (
-                    <div style={{ background: "var(--slate-50)", padding: "10px 12px", borderRadius: "6px", fontSize: "12px", color: "var(--slate-600)", marginBottom: "12px" }}>
-                      No pre-scheduled openings in this neighborhood right now. Choose your preferred appointment date and time below:
+                    <div style={{ background: "var(--bg-subtle)", padding: "12px 14px", borderRadius: "var(--radius-sm)", fontSize: "13px", color: "var(--ink-600)", marginBottom: "14px" }}>
+                      Pick your preferred visit date and appointment window below:
                     </div>
                   )}
 
                   <div className="form-group">
-                    <label className="form-label">Or Pick Preferred Appointment Time</label>
+                    <label className="form-label">Preferred Appointment Date & Time</label>
                     <input
                       type="datetime-local"
-                      className="form-input"
+                      className="input"
                       value={customDateTime}
                       onChange={(e) => {
                         setCustomDateTime(e.target.value);
                         setSelectedSlotId("");
                       }}
                     />
-                    <small className="form-hint">
-                      * Standard 30-minute travel buffer is applied between appointments.
+                    <small style={{ color: "var(--ink-500)", fontSize: "11.5px", marginTop: "4px" }}>
+                      * Standard 30-minute arrival window is coordinated upon booking.
                     </small>
                   </div>
                 </div>
@@ -604,42 +819,75 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
       {/* STEP 4: PRICE REVIEW & CONFIRM */}
       {step === 4 && (
         <div>
-          <div style={{ background: "var(--slate-50)", padding: "16px", borderRadius: "10px", border: "1px solid var(--border-light)", marginBottom: "16px" }}>
-            <h4 style={{ fontSize: "14px", color: "var(--navy-800)", marginBottom: "10px" }}>Order Summary</h4>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "13px", marginBottom: "6px" }}>
-              <span style={{ color: "var(--slate-600)" }}>Service:</span>
-              <strong>{service}</strong>
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "13px", marginBottom: "6px" }}>
-              <span style={{ color: "var(--slate-600)" }}>Location:</span>
-              <span style={{ textAlign: "right", maxWidth: "60%" }}>{address}</span>
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: "13px", marginBottom: "6px" }}>
-              <span style={{ color: "var(--slate-600)" }}>Timing:</span>
-              <strong>{isRoadside ? "Immediate Dispatch" : mode === "immediate" ? "Immediate Dispatch" : "Scheduled Visit"}</strong>
+          <div
+            style={{
+              background: "var(--bg-subtle)",
+              padding: "20px",
+              borderRadius: "var(--radius-md)",
+              border: "1px solid var(--border-subtle)",
+              marginBottom: "20px"
+            }}
+          >
+            <h4 style={{ fontSize: "15px", fontWeight: 700, color: "var(--ink-900)", marginBottom: "14px" }}>
+              Order & Pricing Summary
+            </h4>
+
+            <div style={{ display: "grid", gap: "8px", fontSize: "13.5px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between" }}>
+                <span style={{ color: "var(--ink-600)" }}>Service:</span>
+                <strong style={{ color: "var(--ink-900)" }}>{service}</strong>
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between" }}>
+                <span style={{ color: "var(--ink-600)" }}>Location:</span>
+                <span style={{ color: "var(--ink-900)", textAlign: "right", maxWidth: "60%" }}>{address}</span>
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between" }}>
+                <span style={{ color: "var(--ink-600)" }}>Timing:</span>
+                <strong style={{ color: "var(--ink-900)" }}>
+                  {isRoadside || mode === "immediate" ? "Immediate Dispatch" : "Scheduled Appointment"}
+                </strong>
+              </div>
             </div>
 
-            <hr style={{ border: "none", borderTop: "1px solid var(--slate-200)", margin: "10px 0" }} />
+            <hr style={{ border: "none", borderTop: "1px solid var(--border-subtle)", margin: "14px 0" }} />
 
             {isRoadside ? (
               <div>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "14px", color: "var(--navy-800)", fontWeight: 700 }}>
-                  <span>Fixed Transparent Rate:</span>
-                  <span style={{ color: "var(--teal-700)" }}>₹{totalRoadsidePrice}</span>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "16px", fontWeight: 800 }}>
+                  <span style={{ color: "var(--ink-900)" }}>Total Roadside Fare:</span>
+                  <span style={{ color: "var(--brand-blue)" }}>₹{totalRoadsidePrice}</span>
                 </div>
-                <small style={{ color: "var(--slate-500)", fontSize: "11px", display: "block", marginTop: "4px" }}>
-                  * Includes technician travel, roadside diagnostic & basic puncture fix.
+                <small style={{ color: "var(--ink-500)", fontSize: "12px", display: "block", marginTop: "4px" }}>
+                  * Includes technician travel, roadside puncture diagnostics & complete tyre repair.
                 </small>
               </div>
             ) : (
               <div>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "13px", marginBottom: "4px" }}>
-                  <span>Diagnostic Inspection Charge:</span>
-                  <strong>{standardInspectionFee > 0 ? `₹${standardInspectionFee}` : "₹0 (Unapproved / Complimentary)"}</strong>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "15px", fontWeight: 700 }}>
+                  <span style={{ color: "var(--ink-900)" }}>Diagnostic Inspection Fee:</span>
+                  <span style={{ color: "var(--brand-blue)" }}>
+                    {standardInspectionFee > 0 ? `₹${standardInspectionFee}` : "₹0 (Complimentary / Promo)"}
+                  </span>
                 </div>
                 {standardInspectionFee > 0 && (
-                  <div style={{ background: "var(--teal-50)", border: "1px solid var(--teal-100)", borderRadius: "6px", padding: "8px 10px", color: "var(--teal-800)", fontSize: "12px", marginTop: "8px" }}>
-                    <strong>✓ Diagnostic Fee Credit Policy:</strong> The ₹{standardInspectionFee} inspection charge is fully credited towards your repair invoice upon approval of the technician&apos;s quotation.
+                  <div
+                    style={{
+                      background: "var(--brand-blue-subtle)",
+                      border: "1px solid var(--brand-blue-border)",
+                      borderRadius: "var(--radius-sm)",
+                      padding: "10px 14px",
+                      color: "var(--ink-800)",
+                      fontSize: "12.5px",
+                      marginTop: "12px",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px"
+                    }}
+                  >
+                    <CheckCircle2 size={16} style={{ color: "var(--brand-blue)", flexShrink: 0 }} />
+                    <span>
+                      <strong>Diagnostic Fee Credit Policy:</strong> Your ₹{standardInspectionFee} inspection charge will be fully credited towards your repair invoice when you approve the technician&apos;s quote.
+                    </span>
                   </div>
                 )}
               </div>
@@ -649,10 +897,10 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
       )}
 
       {/* Navigation Buttons */}
-      <div style={{ display: "flex", justifyContent: "space-between", marginTop: "20px", gap: "10px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", marginTop: "24px", gap: "12px" }}>
         {step > 1 ? (
-          <Button variant="outline" size="md" onClick={handleBack} disabled={busy}>
-            ← Back
+          <Button variant="outline" size="md" onClick={handleBack} disabled={busy} icon={<ArrowLeft size={16} />}>
+            Back
           </Button>
         ) : (
           <div />
@@ -660,17 +908,18 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
 
         {step < 4 ? (
           <Button variant="primary" size="md" onClick={handleNext}>
-            Continue →
+            <span>Continue</span>
+            <ArrowRight size={16} />
           </Button>
         ) : (
           <Button
-            variant="amber"
-            size="md"
+            variant="lime"
+            size="lg"
             onClick={handleSubmit}
             loading={busy}
-            icon={<span>✓</span>}
+            icon={<Check size={18} />}
           >
-            {isRoadside ? "Request Roadside Technician" : "Confirm Booking Request"}
+            {isRoadside ? "Request Roadside Dispatch Now" : "Confirm Booking Request"}
           </Button>
         )}
       </div>

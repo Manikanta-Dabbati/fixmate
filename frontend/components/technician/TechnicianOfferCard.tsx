@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Job } from "@/types";
 import { Button } from "@/components/ui/Button";
+import { Zap, MapPin, AlertCircle, Check, X, ShieldAlert } from "lucide-react";
 
 interface TechnicianOfferCardProps {
   job: Job;
@@ -55,23 +56,23 @@ export function TechnicianOfferCard({
       : job.price != null
       ? `₹${job.tyre === "Tube-type" ? (job.tube_price ?? job.price) : job.price}`
       : job.inspection_fee != null && job.inspection_fee > 0
-      ? `₹${job.inspection_fee} inspection`
-      : "Standard catalog rate";
+      ? `₹${job.inspection_fee} diagnostic visit fee`
+      : "Standard Fixmate catalog rate";
 
   return (
     <div
       style={{
-        background: "#ffffff",
-        border: isExpired ? "2px solid #E2E8F0" : "2px solid var(--color-accent-amber)",
-        borderRadius: "12px",
-        padding: "20px",
-        marginBottom: "20px",
-        boxShadow: isExpired ? "none" : "0 4px 16px rgba(242, 163, 74, 0.2)",
+        background: "#FFFFFF",
+        border: isExpired ? "2px solid var(--border-subtle)" : "2px solid var(--brand-blue)",
+        borderRadius: "var(--radius-xl)",
+        padding: "clamp(16px, 3.5vw, 24px)",
+        marginBottom: "24px",
+        boxShadow: isExpired ? "none" : "var(--shadow-xl)",
         position: "relative",
         overflow: "hidden"
       }}
     >
-      {/* Top Countdown Bar */}
+      {/* Top Countdown Progress Bar */}
       <div
         style={{
           position: "absolute",
@@ -79,14 +80,15 @@ export function TechnicianOfferCard({
           left: 0,
           right: 0,
           height: "6px",
-          background: isExpired ? "#E2E8F0" : "#FEE2E2"
+          background: isExpired ? "var(--ink-200)" : "var(--brand-blue-subtle)"
         }}
       >
         <div
+          suppressHydrationWarning
           style={{
             height: "100%",
             width: `${progressPercent}%`,
-            background: isExpired ? "#94A3B8" : isUrgent ? "#DC2626" : "var(--color-accent-amber)",
+            background: isExpired ? "var(--ink-400)" : isUrgent ? "var(--status-danger)" : "var(--brand-blue)",
             transition: "width 1s linear"
           }}
         />
@@ -98,102 +100,162 @@ export function TechnicianOfferCard({
           justifyContent: "space-between",
           alignItems: "flex-start",
           flexWrap: "wrap",
-          gap: "10px",
-          marginTop: "4px",
-          marginBottom: "12px"
+          gap: "14px",
+          marginBottom: "18px"
         }}
       >
-        <div>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <span style={{ fontSize: "20px" }}>{isExpired ? "⏱️" : "🚨"}</span>
-            <strong style={{ fontSize: "18px", color: isExpired ? "var(--color-text-secondary)" : "var(--color-primary-navy)" }}>
-              {isExpired ? "Dispatch Offer Expired" : "Incoming Job Dispatch Offer"}
-            </strong>
+        <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+          <div
+            style={{
+              width: "44px",
+              height: "44px",
+              borderRadius: "12px",
+              background: isUrgentDispatch ? "var(--brand-lime)" : "var(--brand-blue-subtle)",
+              color: isUrgentDispatch ? "var(--brand-lime-ink)" : "var(--brand-blue)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center"
+            }}
+          >
+            <Zap size={22} />
           </div>
-          <p style={{ margin: "2px 0 0", fontSize: "13px", color: "var(--color-text-secondary)" }}>
-            {isExpired
-              ? "Offer window closed. Booking will reallocate automatically to next technician."
-              : isUrgentDispatch
-              ? "Emergency roadside dispatch in Hyderabad · 120s acceptance window"
-              : "Scheduled service request · 300s acceptance window"}
-          </p>
+          <div>
+            <span
+              style={{
+                fontSize: "11px",
+                fontWeight: 800,
+                color: isUrgentDispatch ? "#B45309" : "var(--brand-blue)",
+                textTransform: "uppercase",
+                letterSpacing: "0.05em"
+              }}
+            >
+              {isUrgentDispatch ? "Emergency Roadside Dispatch Offer" : "Scheduled Visit Offer"}
+            </span>
+            <h3 style={{ margin: "2px 0 0", fontSize: "20px", fontWeight: 800, color: "var(--ink-900)" }}>
+              {job.service}
+            </h3>
+          </div>
         </div>
 
+        {/* Big Countdown Timer */}
         <div
+          suppressHydrationWarning
           style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "6px",
-            background: isExpired ? "#F1F5F9" : isUrgent ? "#FEE2E2" : "#FEF3C7",
-            padding: "4px 12px",
-            borderRadius: "20px",
-            color: isExpired ? "#64748B" : isUrgent ? "#991B1B" : "#92400E",
-            fontWeight: "bold",
-            fontSize: "13px"
+            background: isExpired ? "var(--ink-100)" : isUrgent ? "var(--status-danger-bg)" : "var(--brand-blue-subtle)",
+            border: isExpired
+              ? "1px solid var(--border-subtle)"
+              : isUrgent
+              ? "1px solid var(--status-danger-border)"
+              : "1px solid var(--brand-blue-border)",
+            borderRadius: "var(--radius-md)",
+            padding: "8px 16px",
+            textAlign: "center"
           }}
         >
-          <span>{isExpired ? "✕" : "⏱️"}</span>
-          <span>
-            {isExpired
-              ? "Expired"
-              : `${Math.floor(secondsRemaining / 60)}:${(secondsRemaining % 60).toString().padStart(2, "0")} remaining`}
-          </span>
+          <div
+            suppressHydrationWarning
+            style={{
+              fontSize: "11px",
+              fontWeight: 700,
+              color: isExpired ? "var(--ink-500)" : isUrgent ? "var(--status-danger)" : "var(--brand-blue)",
+              textTransform: "uppercase"
+            }}
+          >
+            {isExpired ? "Offer Expired" : "Acceptance Window"}
+          </div>
+          <div
+            suppressHydrationWarning
+            style={{
+              fontSize: "24px",
+              fontFamily: "var(--font-mono)",
+              fontWeight: 800,
+              color: isExpired ? "var(--ink-400)" : isUrgent ? "var(--status-danger)" : "var(--brand-blue)",
+              lineHeight: 1.1
+            }}
+          >
+            {Math.floor(secondsRemaining / 60)}:{String(secondsRemaining % 60).padStart(2, "0")}
+          </div>
         </div>
       </div>
 
+      {/* Customer Location & Problem Card */}
       <div
         style={{
-          background: "var(--color-surface)",
-          border: "1px solid var(--color-border)",
-          borderRadius: "8px",
-          padding: "14px",
-          marginBottom: "16px"
+          background: "var(--bg-subtle)",
+          border: "1px solid var(--border-subtle)",
+          borderRadius: "var(--radius-md)",
+          padding: "16px",
+          marginBottom: "18px",
+          display: "grid",
+          gap: "10px",
+          fontSize: "13.5px"
         }}
       >
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", fontSize: "13px" }}>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
+          <MapPin size={18} style={{ color: "var(--brand-blue)", flexShrink: 0, marginTop: "2px" }} />
           <div>
-            <strong style={{ color: "var(--color-text-secondary)" }}>Service:</strong>
-            <div style={{ fontWeight: 600, fontSize: "15px", color: "var(--color-primary-navy)" }}>
-              {job.service}
-            </div>
+            <strong style={{ color: "var(--ink-900)" }}>Customer Location:</strong>
+            <div style={{ color: "var(--ink-700)", marginTop: "1px" }}>{job.address}</div>
           </div>
+        </div>
+
+        <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
+          <AlertCircle size={18} style={{ color: "var(--ink-500)", flexShrink: 0, marginTop: "2px" }} />
           <div>
-            <strong style={{ color: "var(--color-text-secondary)" }}>Customer Standard Rate:</strong>
-            <div style={{ fontWeight: 600, fontSize: "15px", color: "var(--color-primary-teal)" }}>
-              {customerRateDisplay}
-            </div>
-            <small style={{ color: "var(--color-text-secondary)", fontSize: "11px", display: "block" }}>
-              Payout per platform schedule
-            </small>
+            <strong style={{ color: "var(--ink-900)" }}>Reported Problem:</strong>
+            <div style={{ color: "var(--ink-700)", marginTop: "1px" }}>{job.issue}</div>
           </div>
-          <div style={{ gridColumn: "1 / -1" }}>
-            <strong style={{ color: "var(--color-text-secondary)" }}>Location:</strong>
-            <div>{job.address}</div>
-          </div>
-          <div style={{ gridColumn: "1 / -1" }}>
-            <strong style={{ color: "var(--color-text-secondary)" }}>Reported Issue:</strong>
-            <div style={{ color: "var(--color-text)" }}>{job.issue}</div>
-          </div>
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", paddingTop: "8px", borderTop: "1px solid var(--border-subtle)" }}>
+          <span style={{ color: "var(--ink-500)" }}>Customer Billing Rate:</span>
+          <strong style={{ color: "var(--ink-900)" }}>{customerRateDisplay}</strong>
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-        <Button
-          variant="secondary"
-          disabled={busy || isExpired}
-          onClick={onDecline}
-          style={{ padding: "12px" }}
+      {isExpired && (
+        <div
+          style={{
+            background: "var(--status-danger-bg)",
+            border: "1px solid var(--status-danger-border)",
+            borderRadius: "var(--radius-sm)",
+            padding: "12px",
+            fontSize: "13px",
+            color: "var(--status-danger)",
+            marginBottom: "18px",
+            display: "flex",
+            alignItems: "center",
+            gap: "8px"
+          }}
         >
-          Decline Offer
-        </Button>
+          <ShieldAlert size={16} />
+          <span>This dispatch offer expired at its server deadline. Acceptance is disabled.</span>
+        </div>
+      )}
+
+      {/* Accept & Decline Buttons */}
+      <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", width: "100%" }}>
         <Button
           variant="primary"
+          size="lg"
           disabled={busy || isExpired}
           loading={busy}
           onClick={onAccept}
-          style={{ padding: "12px", fontSize: "15px", fontWeight: "bold" }}
+          icon={<Check size={18} />}
+          style={{ flex: "1 1 180px", width: "100%" }}
         >
-          {isExpired ? "Offer Closed" : "✓ Accept Job Now"}
+          Accept Dispatch Offer
+        </Button>
+
+        <Button
+          variant="outline"
+          size="lg"
+          disabled={busy}
+          onClick={onDecline}
+          icon={<X size={18} />}
+          style={{ flex: "1 1 110px", color: "var(--status-danger)", borderColor: "var(--status-danger-border)" }}
+        >
+          Decline
         </Button>
       </div>
     </div>

@@ -1,6 +1,6 @@
 import React from "react";
 
-export type ButtonVariant = "primary" | "secondary" | "amber" | "outline" | "danger" | "ghost";
+export type ButtonVariant = "primary" | "secondary" | "lime" | "outline" | "amber" | "danger" | "ghost";
 export type ButtonSize = "sm" | "md" | "lg";
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -33,13 +33,23 @@ export const Button: React.FC<ButtonProps> = ({
       {...props}
     >
       {loading ? (
-        <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-          <span className="spinner" style={{ display: "inline-block", width: "14px", height: "14px", border: "2px solid currentColor", borderRightColor: "transparent", borderRadius: "50%", animation: "spin 0.6s linear infinite" }} />
+        <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+          <span
+            style={{
+              display: "inline-block",
+              width: "14px",
+              height: "14px",
+              border: "2px solid currentColor",
+              borderRightColor: "transparent",
+              borderRadius: "50%",
+              animation: "spin 0.6s linear infinite"
+            }}
+          />
           <span>Processing…</span>
         </span>
       ) : (
         <>
-          {icon && <span className="btn-icon">{icon}</span>}
+          {icon && <span style={{ display: "inline-flex", alignItems: "center" }}>{icon}</span>}
           {children}
         </>
       )}

@@ -5,6 +5,7 @@ import { Board } from "@/types";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
+import { Award, Power, AlertTriangle, CheckCircle2 } from "lucide-react";
 
 interface TechnicianShiftBarProps {
   board: Board;
@@ -33,7 +34,7 @@ export function TechnicianShiftBar({ board, onSend, busy = false }: TechnicianSh
       if (
         hasActiveWork &&
         !window.confirm(
-          "You have active assigned or en-route bookings. Going offline will not cancel your current commitments. Are you sure?"
+          "You have active assigned or en-route commitments. Going offline will not cancel your current jobs. Are you sure?"
         )
       ) {
         return;
@@ -64,7 +65,7 @@ export function TechnicianShiftBar({ board, onSend, busy = false }: TechnicianSh
           setGpsLoading(false);
           let msg = "Could not obtain GPS location.";
           if (err.code === 1) {
-            msg = "Location permission denied. GPS access is required to receive nearby dispatches. Please enable location permissions in your browser.";
+            msg = "Location permission denied. GPS access is required to receive nearby dispatches. Please enable location permissions.";
           } else if (err.code === 2) {
             msg = "Device location unavailable. Please check your GPS signal and network connectivity.";
           } else if (err.code === 3) {
@@ -97,12 +98,12 @@ export function TechnicianShiftBar({ board, onSend, busy = false }: TechnicianSh
   return (
     <div
       style={{
-        background: "var(--color-primary-navy, #10243a)",
-        color: "#ffffff",
-        borderRadius: "12px",
-        padding: "16px 20px",
-        marginBottom: "20px",
-        boxShadow: "0 4px 12px rgba(16, 36, 58, 0.15)",
+        background: "var(--bg-card)",
+        border: "1px solid var(--border-subtle)",
+        borderRadius: "var(--radius-xl)",
+        padding: "20px 24px",
+        marginBottom: "24px",
+        boxShadow: "var(--shadow-sm)",
         maxWidth: "100%",
         boxSizing: "border-box"
       }}
@@ -113,75 +114,73 @@ export function TechnicianShiftBar({ board, onSend, busy = false }: TechnicianSh
           justifyContent: "space-between",
           alignItems: "center",
           flexWrap: "wrap",
-          gap: "12px"
+          gap: "16px"
         }}
       >
         {/* Left: Duty Status */}
-        <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
           <div
             style={{
-              width: "14px",
-              height: "14px",
+              width: "16px",
+              height: "16px",
               borderRadius: "50%",
-              background: board.online ? "#22C55E" : "#94A3B8",
-              boxShadow: board.online ? "0 0 10px #22C55E" : "none"
+              background: board.online ? "var(--status-success)" : "var(--ink-400)",
+              boxShadow: board.online ? "0 0 12px var(--status-success)" : "none"
             }}
           />
           <div>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <strong style={{ fontSize: "16px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+              <strong style={{ fontSize: "17px", color: "var(--ink-900)" }}>
                 {board.online ? "On Duty · Ready for Dispatch" : "Off Duty · Shift Paused"}
               </strong>
               <Badge variant={board.online ? "live" : "neutral"}>
                 {board.online ? "ONLINE" : "OFFLINE"}
               </Badge>
             </div>
-            <div style={{ fontSize: "12px", color: "#94A3B8", marginTop: "2px" }}>
+            <div style={{ fontSize: "12.5px", color: "var(--ink-600)", marginTop: "2px" }}>
               {board.online
-                ? "Live GPS heartbeat active · Receiving requests within Hyderabad operational zone"
-                : "Shift is inactive. Go online to receive customer job dispatches."}
+                ? "Live GPS presence active · Internal dispatch matching across Hyderabad"
+                : "Shift is inactive. Go online to receive emergency and scheduled customer jobs."}
             </div>
           </div>
         </div>
 
         {/* Right: Actions */}
-        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+        <div className="tech-shift-actions">
           <Button
             variant="outline"
             size="sm"
             onClick={() => setSkillModalOpen(true)}
-            style={{
-              borderColor: "rgba(255,255,255,0.3)",
-              color: "#ffffff"
-            }}
+            icon={<Award size={14} />}
           >
-            🎓 Qualifications ({approvedSkills.length})
+            Qualifications ({approvedSkills.length})
           </Button>
 
           <Button
-            variant={board.online ? "danger" : "amber"}
-            size="sm"
+            variant={board.online ? "danger" : "lime"}
+            size="md"
             disabled={busy || gpsLoading}
             loading={gpsLoading}
             onClick={handleToggleOnline}
+            icon={<Power size={16} />}
           >
-            {gpsLoading ? "Detecting GPS…" : board.online ? "Go Offline" : "Go Online Now"}
+            {gpsLoading ? "Acquiring GPS…" : board.online ? "End Shift (Go Offline)" : "Go Online Now"}
           </Button>
         </div>
       </div>
 
-      {/* GPS Permission / Geolocation Error Alert */}
+      {/* GPS Permission Alert */}
       {gpsError && (
         <div
           role="alert"
           style={{
-            marginTop: "12px",
-            padding: "10px 14px",
-            background: "rgba(220, 38, 38, 0.2)",
-            border: "1px solid #DC2626",
-            borderRadius: "8px",
-            color: "#FEE2E2",
-            fontSize: "12px",
+            marginTop: "16px",
+            padding: "12px 16px",
+            background: "var(--status-danger-bg)",
+            border: "1px solid var(--status-danger-border)",
+            borderRadius: "var(--radius-sm)",
+            color: "var(--status-danger)",
+            fontSize: "13px",
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
@@ -189,7 +188,7 @@ export function TechnicianShiftBar({ board, onSend, busy = false }: TechnicianSh
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <span style={{ fontSize: "16px" }}>⚠️</span>
+            <AlertTriangle size={16} />
             <span>{gpsError}</span>
           </div>
           <button
@@ -198,11 +197,10 @@ export function TechnicianShiftBar({ board, onSend, busy = false }: TechnicianSh
             style={{
               background: "transparent",
               border: "none",
-              color: "#FCA5A5",
+              color: "var(--status-danger)",
               cursor: "pointer",
-              fontWeight: "bold",
-              fontSize: "14px",
-              padding: "2px 6px"
+              fontWeight: 700,
+              fontSize: "14px"
             }}
             aria-label="Dismiss location alert"
           >
@@ -214,30 +212,32 @@ export function TechnicianShiftBar({ board, onSend, busy = false }: TechnicianSh
       {/* Qualifications ribbon */}
       <div
         style={{
-          marginTop: "14px",
-          paddingTop: "12px",
-          borderTop: "1px solid rgba(255,255,255,0.12)",
+          marginTop: "16px",
+          paddingTop: "14px",
+          borderTop: "1px solid var(--border-subtle)",
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
           flexWrap: "wrap",
-          gap: "8px",
-          fontSize: "12px"
+          gap: "10px",
+          fontSize: "12.5px"
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-          <span style={{ color: "#94A3B8" }}>Approved Skills:</span>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+          <span style={{ color: "var(--ink-500)", fontWeight: 600 }}>Endorsed Capabilities:</span>
           {approvedSkills.length === 0 ? (
-            <span style={{ color: "#F2A34A" }}>No approved qualifications yet</span>
+            <span style={{ color: "var(--status-warning)", fontWeight: 600 }}>No approved qualifications yet</span>
           ) : (
             approvedSkills.map(s => (
               <span
                 key={s.id}
                 style={{
-                  background: "rgba(20, 125, 131, 0.4)",
-                  padding: "2px 8px",
-                  borderRadius: "4px",
-                  color: "#5EEAD4"
+                  background: "var(--brand-blue-subtle)",
+                  border: "1px solid var(--brand-blue-border)",
+                  padding: "3px 9px",
+                  borderRadius: "var(--radius-pill)",
+                  color: "var(--brand-blue)",
+                  fontWeight: 600
                 }}
               >
                 {s.service} ({s.wheels}W{s.tube ? ", Tube" : ""})
@@ -248,19 +248,21 @@ export function TechnicianShiftBar({ board, onSend, busy = false }: TechnicianSh
             <span
               key={ps.id}
               style={{
-                background: "rgba(242, 163, 74, 0.2)",
-                padding: "2px 8px",
-                borderRadius: "4px",
-                color: "#FDE68A"
+                background: "var(--status-warning-bg)",
+                border: "1px solid var(--status-warning-border)",
+                padding: "3px 9px",
+                borderRadius: "var(--radius-pill)",
+                color: "#92400E",
+                fontWeight: 600
               }}
             >
-              ⏳ {ps.service} (Under review)
+              {ps.service} (Review Pending)
             </span>
           ))}
         </div>
 
-        <small style={{ color: "#94A3B8" }}>
-          Fixmate Certified Field Specialist · {board.user.name}
+        <small style={{ color: "var(--ink-500)", fontWeight: 500 }}>
+          Field Service Partner · {board.user.name}
         </small>
       </div>
 
@@ -268,51 +270,53 @@ export function TechnicianShiftBar({ board, onSend, busy = false }: TechnicianSh
       <Modal
         isOpen={skillModalOpen}
         onClose={() => setSkillModalOpen(false)}
-        title="Technician Qualifications"
-        subtitle="Manage your skill endorsements and request new service capabilities"
+        title="Technician Qualifications & Endorsements"
+        subtitle="Manage your verified skills and request operations review"
       >
         <div>
-          <h4 style={{ margin: "0 0 8px", fontSize: "14px" }}>Approved Qualifications</h4>
+          <h4 style={{ margin: "0 0 10px", fontSize: "14.5px", color: "var(--ink-900)" }}>Approved Endorsements</h4>
           {approvedSkills.length === 0 ? (
-            <p style={{ fontSize: "13px", color: "var(--color-text-secondary)" }}>
+            <p style={{ fontSize: "13px", color: "var(--ink-500)" }}>
               No approved qualifications. Submit a request below to get verified by operations.
             </p>
           ) : (
-            <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginBottom: "16px" }}>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "18px" }}>
               {approvedSkills.map(s => (
                 <div
                   key={s.id}
                   style={{
-                    background: "#F0FDF4",
-                    border: "1px solid #DCFCE7",
-                    borderRadius: "6px",
-                    padding: "6px 10px",
-                    fontSize: "12px",
-                    color: "#166534"
+                    background: "var(--status-success-bg)",
+                    border: "1px solid var(--status-success-border)",
+                    borderRadius: "var(--radius-sm)",
+                    padding: "6px 12px",
+                    fontSize: "12.5px",
+                    color: "var(--status-success)",
+                    fontWeight: 600,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "6px"
                   }}
                 >
-                  ✓ {s.service} ({s.wheels}-wheeler{s.tube ? ", Tube-type" : ""})
+                  <CheckCircle2 size={14} />
+                  <span>{s.service} ({s.wheels}-wheeler{s.tube ? ", Tube-type" : ""})</span>
                 </div>
               ))}
             </div>
           )}
 
-          <hr style={{ margin: "16px 0", border: "none", borderTop: "1px solid var(--color-border)" }} />
+          <hr style={{ margin: "16px 0", border: "none", borderTop: "1px solid var(--border-subtle)" }} />
 
-          <h4 style={{ margin: "0 0 10px", fontSize: "14px" }}>Request Additional Qualification</h4>
-          <form onSubmit={handleSkillSubmit} style={{ display: "grid", gap: "10px" }}>
-            <label style={{ fontSize: "13px" }}>
-              Service Category
+          <h4 style={{ margin: "0 0 12px", fontSize: "14.5px", color: "var(--ink-900)" }}>
+            Request Additional Qualification
+          </h4>
+
+          <form onSubmit={handleSkillSubmit} style={{ display: "grid", gap: "12px" }}>
+            <div className="form-group">
+              <label className="form-label">Service Category</label>
               <select
+                className="select"
                 value={skillService}
                 onChange={e => setSkillService(e.target.value)}
-                style={{
-                  width: "100%",
-                  padding: "8px",
-                  borderRadius: "6px",
-                  border: "1px solid var(--color-border)",
-                  marginTop: "4px"
-                }}
               >
                 {board.services.map(s => (
                   <option key={s} value={s}>
@@ -320,27 +324,21 @@ export function TechnicianShiftBar({ board, onSend, busy = false }: TechnicianSh
                   </option>
                 ))}
               </select>
-            </label>
+            </div>
 
             {(skillService === "Puncture assistance" || skillService === "Vehicle repair") && (
-              <label style={{ fontSize: "13px" }}>
-                Vehicle Type
+              <div className="form-group">
+                <label className="form-label">Vehicle Type</label>
                 <select
+                  className="select"
                   value={skillWheels}
                   onChange={e => setSkillWheels(Number(e.target.value))}
-                  style={{
-                    width: "100%",
-                    padding: "8px",
-                    borderRadius: "6px",
-                    border: "1px solid var(--color-border)",
-                    marginTop: "4px"
-                  }}
                 >
-                  <option value={2}>Two-wheeler (Motorcycle/Scooter)</option>
+                  <option value={2}>Two-wheeler (Motorcycle / Scooter)</option>
                   <option value={3}>Three-wheeler (Auto Rickshaw)</option>
-                  <option value={4}>Four-wheeler (Car/SUV)</option>
+                  <option value={4}>Four-wheeler (Car / SUV)</option>
                 </select>
-              </label>
+              </div>
             )}
 
             {skillService === "Puncture assistance" && (
@@ -349,8 +347,9 @@ export function TechnicianShiftBar({ board, onSend, busy = false }: TechnicianSh
                   fontSize: "13px",
                   display: "flex",
                   alignItems: "center",
-                  gap: "6px",
-                  cursor: "pointer"
+                  gap: "8px",
+                  cursor: "pointer",
+                  color: "var(--ink-800)"
                 }}
               >
                 <input
@@ -358,11 +357,11 @@ export function TechnicianShiftBar({ board, onSend, busy = false }: TechnicianSh
                   checked={skillTube}
                   onChange={e => setSkillTube(e.target.checked)}
                 />
-                Equipped for tube-type repairs and replacement tubes
+                <span>Equipped for tube-type puncture patches and replacement tubes</span>
               </label>
             )}
 
-            <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end", marginTop: "10px" }}>
+            <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end", marginTop: "12px" }}>
               <Button variant="secondary" onClick={() => setSkillModalOpen(false)}>
                 Cancel
               </Button>

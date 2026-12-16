@@ -5,35 +5,88 @@ import { DigitalReceiptData } from "@/types";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { Printer, CheckCircle2, Clock, AlertTriangle, XCircle, FileText } from "lucide-react";
 
 interface DigitalReceiptModalProps {
   jobId: string;
   isOpen: boolean;
   onClose: () => void;
   apiPrefix?: string;
+  isDemo?: boolean;
+  demoReceipt?: DigitalReceiptData;
 }
 
 export function DigitalReceiptModal({
   jobId,
   isOpen,
   onClose,
-  apiPrefix = "/api/v1/work"
+  apiPrefix = "/api/v1/work",
+  isDemo = false,
+  demoReceipt
 }: DigitalReceiptModalProps) {
-  const [receipt, setReceipt] = useState<DigitalReceiptData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const isExplicitDemo = isDemo || jobId.startsWith("fm-demo");
+  const useDemoFallback = isExplicitDemo && (!apiPrefix || apiPrefix.includes("demo") || process.env.NODE_ENV !== "production");
+
+  const [receipt, setReceipt] = useState<DigitalReceiptData | null>(demoReceipt || null);
+  const [prevDemoReceipt, setPrevDemoReceipt] = useState<DigitalReceiptData | undefined>(demoReceipt);
+  if (demoReceipt !== prevDemoReceipt) {
+    setPrevDemoReceipt(demoReceipt);
+    setReceipt(demoReceipt || null);
+  }
+  const [loading, setLoading] = useState<boolean>(() => !demoReceipt);
 
   useEffect(() => {
     if (!isOpen) return;
+
+    if (useDemoFallback) {
+      if (demoReceipt) {
+        return;
+      }
+      let active = true;
+      if (process.env.NODE_ENV !== "production") {
+        import("@/fixtures/sampleData")
+          .then((mod) => {
+            if (active) {
+              setReceipt(mod.syntheticDemoReceipt);
+              setLoading(false);
+            }
+          })
+          .catch(() => {
+            if (active) {
+              setReceipt(null);
+              setLoading(false);
+            }
+          });
+      } else {
+        Promise.resolve().then(() => {
+          if (active) {
+            setReceipt(null);
+            setLoading(false);
+          }
+        });
+      }
+      return () => {
+        active = false;
+      };
+    }
+
     let active = true;
     void (async () => {
       try {
+        setLoading(true);
         const res = await fetch(`${apiPrefix}/bookings/${jobId}/receipt`, { cache: "no-store" });
         if (res.ok && active) {
           const data = await res.json();
           setReceipt(data);
+        } else if (active) {
+          // Live or real booking request failed: NEVER display a fabricated receipt!
+          setReceipt(null);
         }
       } catch {
-        // ignore
+        if (active) {
+          // Failed request: NEVER display a fabricated receipt!
+          setReceipt(null);
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -41,7 +94,7 @@ export function DigitalReceiptModal({
     return () => {
       active = false;
     };
-  }, [jobId, isOpen, apiPrefix]);
+  }, [jobId, isOpen, apiPrefix, useDemoFallback, demoReceipt]);
 
   const renderBadge = () => {
     if (!receipt) return null;
@@ -54,12 +107,16 @@ export function DigitalReceiptModal({
               borderRadius: "12px",
               fontSize: "12px",
               fontWeight: 600,
-              background: "#DCFCE7",
-              color: "#166534",
-              display: "inline-block"
+              background: "var(--status-success-bg)",
+              color: "var(--status-success)",
+              border: "1px solid var(--status-success-border)",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "4px"
             }}
           >
-            ✓ VERIFIED PAID
+            <CheckCircle2 size={13} />
+            VERIFIED PAID
           </span>
         );
       case "COLLECTED_BY_TECHNICIAN":
@@ -70,12 +127,16 @@ export function DigitalReceiptModal({
               borderRadius: "12px",
               fontSize: "12px",
               fontWeight: 600,
-              background: "#E0F2FE",
-              color: "#0369A1",
-              display: "inline-block"
+              background: "var(--brand-blue-subtle)",
+              color: "var(--brand-blue)",
+              border: "1px solid #BFDBFE",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "4px"
             }}
           >
-            💵 CASH COLLECTED AT LOCATION
+            <CheckCircle2 size={13} />
+            CASH COLLECTED AT LOCATION
           </span>
         );
       case "PENDING_VERIFICATION":
@@ -86,12 +147,16 @@ export function DigitalReceiptModal({
               borderRadius: "12px",
               fontSize: "12px",
               fontWeight: 600,
-              background: "#FEF3C7",
-              color: "#92400E",
-              display: "inline-block"
+              background: "var(--status-warning-bg)",
+              color: "var(--status-warning)",
+              border: "1px solid var(--status-warning-border)",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "4px"
             }}
           >
-            ⏳ PENDING VERIFICATION
+            <Clock size={13} />
+            PENDING VERIFICATION
           </span>
         );
       case "REJECTED":
@@ -102,12 +167,16 @@ export function DigitalReceiptModal({
               borderRadius: "12px",
               fontSize: "12px",
               fontWeight: 600,
-              background: "#FEE2E2",
-              color: "#991B1B",
-              display: "inline-block"
+              background: "var(--status-danger-bg)",
+              color: "var(--status-danger)",
+              border: "1px solid var(--status-danger-border)",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "4px"
             }}
           >
-            ✕ PAYMENT REJECTED
+            <XCircle size={13} />
+            PAYMENT REJECTED
           </span>
         );
       default:
@@ -118,11 +187,15 @@ export function DigitalReceiptModal({
               borderRadius: "12px",
               fontSize: "12px",
               fontWeight: 600,
-              background: "#F1F5F9",
-              color: "#475569",
-              display: "inline-block"
+              background: "var(--bg-subtle)",
+              color: "var(--ink-500)",
+              border: "1px solid var(--border-subtle)",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "4px"
             }}
           >
+            <AlertTriangle size={13} />
             UNPAID INVOICE
           </span>
         );
@@ -147,28 +220,48 @@ export function DigitalReceiptModal({
             <Skeleton width="120px" height="28px" borderRadius="12px" />
           </div>
 
-          <div style={{ background: "var(--color-surface)", padding: "14px", borderRadius: "8px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+          <div style={{ background: "var(--bg-subtle)", padding: "14px", borderRadius: "var(--radius-sm)", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
             <Skeleton width="110px" height="14px" />
             <Skeleton width="110px" height="14px" />
             <Skeleton width="110px" height="14px" />
             <Skeleton width="110px" height="14px" />
           </div>
 
-          <div style={{ border: "1px solid var(--color-border)", borderRadius: "8px", padding: "12px", display: "grid", gap: "8px" }}>
+          <div style={{ border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-sm)", padding: "12px", display: "grid", gap: "8px" }}>
             <Skeleton width="100%" height="20px" />
             <Skeleton width="100%" height="20px" />
             <Skeleton width="100%" height="20px" />
           </div>
 
-          <div style={{ background: "#F8FAFC", padding: "14px", borderRadius: "8px", display: "grid", gap: "8px" }}>
+          <div style={{ background: "var(--bg-subtle)", padding: "14px", borderRadius: "var(--radius-sm)", display: "grid", gap: "8px" }}>
             <Skeleton width="100%" height="16px" />
             <Skeleton width="100%" height="20px" />
           </div>
         </div>
       ) : !receipt ? (
-        <div style={{ textAlign: "center", padding: "30px 0" }}>
-          <p style={{ color: "var(--color-text-secondary)" }}>Digital receipt unavailable.</p>
-          <Button variant="secondary" onClick={onClose}>
+        <div style={{ textAlign: "center", padding: "36px 16px" }}>
+          <div
+            style={{
+              width: "48px",
+              height: "48px",
+              borderRadius: "50%",
+              background: "var(--bg-subtle)",
+              color: "var(--ink-500)",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              marginBottom: "12px"
+            }}
+          >
+            <FileText size={24} />
+          </div>
+          <p style={{ color: "var(--ink-900)", fontSize: "15px", fontWeight: 700, margin: "0 0 6px" }}>
+            Digital Receipt Unavailable
+          </p>
+          <p style={{ color: "var(--ink-500)", fontSize: "13px", margin: "0 0 20px" }}>
+            Unable to retrieve verified payment or invoice data for booking #{jobId}.
+          </p>
+          <Button variant="outline" size="sm" onClick={onClose}>
             Close
           </Button>
         </div>
@@ -181,7 +274,7 @@ export function DigitalReceiptModal({
               alignItems: "flex-start",
               flexWrap: "wrap",
               gap: "12px",
-              borderBottom: "1px solid var(--color-border)",
+              borderBottom: "1px solid var(--border-subtle)",
               paddingBottom: "14px",
               marginBottom: "16px"
             }}
@@ -189,24 +282,25 @@ export function DigitalReceiptModal({
             <div>
               <div
                 style={{
-                  fontSize: "22px",
-                  fontWeight: "bold",
-                  color: "var(--color-primary-navy)",
+                  fontSize: "20px",
+                  fontWeight: 800,
+                  color: "var(--ink-900)",
+                  letterSpacing: "-0.02em",
                   display: "flex",
                   alignItems: "center",
-                  gap: "4px"
+                  gap: "3px"
                 }}
               >
-                fixmate<span style={{ color: "var(--color-accent-amber)" }}>✳</span>
+                fixmate<span style={{ color: "var(--brand-blue)" }}>•</span>
               </div>
-              <small style={{ color: "var(--color-text-secondary)", fontSize: "12px" }}>
+              <small style={{ color: "var(--ink-500)", fontSize: "12px" }}>
                 Hyderabad On-Demand Roadside & Home Repair
               </small>
             </div>
             <div style={{ textAlign: "right" }}>
               {renderBadge()}
-              <div style={{ fontSize: "11px", color: "var(--color-text-secondary)", marginTop: "4px" }}>
-                Receipt #{receipt.receiptNumber}
+              <div style={{ fontSize: "11px", color: "var(--ink-500)", marginTop: "4px", fontFamily: "var(--font-mono)" }}>
+                #{receipt.receiptNumber}
               </div>
             </div>
           </div>
@@ -218,76 +312,77 @@ export function DigitalReceiptModal({
               gap: "8px 16px",
               fontSize: "13px",
               marginBottom: "16px",
-              background: "var(--color-surface)",
-              padding: "12px",
-              borderRadius: "8px"
+              background: "var(--bg-subtle)",
+              padding: "12px 14px",
+              borderRadius: "var(--radius-sm)",
+              border: "1px solid var(--border-subtle)"
             }}
           >
             <div>
-              <strong style={{ color: "var(--color-text-secondary)" }}>Customer:</strong>{" "}
-              {receipt.customerName}
+              <strong style={{ color: "var(--ink-600)" }}>Customer:</strong>{" "}
+              <span style={{ color: "var(--ink-900)" }}>{receipt.customerName}</span>
             </div>
             <div>
-              <strong style={{ color: "var(--color-text-secondary)" }}>Technician:</strong>{" "}
-              {receipt.technicianName || "Unassigned"}
+              <strong style={{ color: "var(--ink-600)" }}>Technician:</strong>{" "}
+              <span style={{ color: "var(--ink-900)" }}>{receipt.technicianName || "Unassigned"}</span>
             </div>
             <div>
-              <strong style={{ color: "var(--color-text-secondary)" }}>Service:</strong>{" "}
-              {receipt.service}
+              <strong style={{ color: "var(--ink-600)" }}>Service:</strong>{" "}
+              <span style={{ color: "var(--ink-900)" }}>{receipt.service}</span>
             </div>
             <div>
-              <strong style={{ color: "var(--color-text-secondary)" }}>Date:</strong>{" "}
-              {receipt.date ? new Date(receipt.date).toLocaleString() : "—"}
+              <strong style={{ color: "var(--ink-600)" }}>Date:</strong>{" "}
+              <span suppressHydrationWarning style={{ color: "var(--ink-900)" }}>{receipt.date ? new Date(receipt.date).toLocaleString() : "—"}</span>
             </div>
             <div>
-              <strong style={{ color: "var(--color-text-secondary)" }}>Method:</strong>{" "}
-              {receipt.paymentMethod || "Pending"}
+              <strong style={{ color: "var(--ink-600)" }}>Payment Method:</strong>{" "}
+              <span style={{ color: "var(--ink-900)", fontWeight: 600 }}>{receipt.paymentMethod || "Pending"}</span>
             </div>
             <div>
-              <strong style={{ color: "var(--color-text-secondary)" }}>Ref / UTR:</strong>{" "}
-              {receipt.paymentRef || "N/A"}
+              <strong style={{ color: "var(--ink-600)" }}>Ref / Transaction:</strong>{" "}
+              <span style={{ fontFamily: "var(--font-mono)", color: "var(--ink-700)" }}>{receipt.paymentRef || "N/A"}</span>
             </div>
           </div>
 
-          <p style={{ fontSize: "12px", color: "var(--color-text-secondary)", margin: "0 0 16px" }}>
-            <strong>Service Location:</strong> {receipt.address}
+          <p style={{ fontSize: "12.5px", color: "var(--ink-600)", margin: "0 0 16px" }}>
+            <strong style={{ color: "var(--ink-800)" }}>Service Location:</strong> {receipt.address}
           </p>
 
           {receipt.items && receipt.items.length > 0 && (
             <div
               style={{
-                borderRadius: "8px",
-                border: "1px solid var(--color-border)",
+                borderRadius: "var(--radius-sm)",
+                border: "1px solid var(--border-subtle)",
                 overflow: "hidden",
                 marginBottom: "16px"
               }}
             >
-              <table style={{ width: "100%", fontSize: "12px", borderCollapse: "collapse" }}>
+              <table style={{ width: "100%", fontSize: "12.5px", borderCollapse: "collapse" }}>
                 <thead>
                   <tr
                     style={{
-                      background: "var(--color-surface)",
+                      background: "var(--bg-subtle)",
                       textAlign: "left",
-                      borderBottom: "1px solid var(--color-border)"
+                      borderBottom: "1px solid var(--border-subtle)"
                     }}
                   >
-                    <th style={{ padding: "8px 10px" }}>Item</th>
-                    <th style={{ padding: "8px 10px" }}>Type</th>
-                    <th style={{ padding: "8px 10px" }}>Qty</th>
-                    <th style={{ padding: "8px 10px" }}>Rate</th>
-                    <th style={{ padding: "8px 10px", textAlign: "right" }}>Amount</th>
+                    <th style={{ padding: "8px 10px", color: "var(--ink-700)" }}>Item Description</th>
+                    <th style={{ padding: "8px 10px", color: "var(--ink-700)" }}>Type</th>
+                    <th style={{ padding: "8px 10px", color: "var(--ink-700)", textAlign: "center" }}>Qty</th>
+                    <th style={{ padding: "8px 10px", color: "var(--ink-700)", textAlign: "right" }}>Rate</th>
+                    <th style={{ padding: "8px 10px", color: "var(--ink-700)", textAlign: "right" }}>Amount</th>
                   </tr>
                 </thead>
                 <tbody>
                   {receipt.items.map((it, idx) => (
-                    <tr key={idx} style={{ borderBottom: "1px solid var(--color-border)" }}>
-                      <td style={{ padding: "8px 10px", fontWeight: 500 }}>{it.description}</td>
-                      <td style={{ padding: "8px 10px", textTransform: "capitalize" }}>
+                    <tr key={idx} style={{ borderBottom: "1px solid var(--border-subtle)" }}>
+                      <td style={{ padding: "8px 10px", fontWeight: 500, color: "var(--ink-900)" }}>{it.description}</td>
+                      <td style={{ padding: "8px 10px", textTransform: "capitalize", color: "var(--ink-600)" }}>
                         {(it.item_type || it.itemType || "PART").toLowerCase()}
                       </td>
-                      <td style={{ padding: "8px 10px" }}>{it.quantity}</td>
-                      <td style={{ padding: "8px 10px" }}>₹{it.unit_price ?? it.unitPrice}</td>
-                      <td style={{ padding: "8px 10px", textAlign: "right", fontWeight: "bold" }}>
+                      <td style={{ padding: "8px 10px", textAlign: "center", color: "var(--ink-700)" }}>{it.quantity}</td>
+                      <td style={{ padding: "8px 10px", textAlign: "right", color: "var(--ink-700)" }}>₹{it.unit_price ?? it.unitPrice}</td>
+                      <td style={{ padding: "8px 10px", textAlign: "right", fontWeight: 600, color: "var(--ink-900)" }}>
                         ₹{it.total_price ?? it.totalPrice}
                       </td>
                     </tr>
@@ -299,28 +394,28 @@ export function DigitalReceiptModal({
 
           <div
             style={{
-              background: "#F8FAFC",
-              border: "1px solid #E2E8F0",
-              padding: "14px",
-              borderRadius: "8px",
+              background: "var(--bg-subtle)",
+              border: "1px solid var(--border-subtle)",
+              padding: "14px 16px",
+              borderRadius: "var(--radius-sm)",
               fontSize: "13px",
               marginBottom: "16px"
             }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "6px" }}>
-              <span>Gross Service Total:</span>
-              <strong>₹{receipt.grossAmount}</strong>
+              <span style={{ color: "var(--ink-600)" }}>Gross Service Total:</span>
+              <strong style={{ color: "var(--ink-900)" }}>₹{receipt.grossAmount}</strong>
             </div>
             {receipt.inspectionFeeCredit > 0 && (
               <div
                 style={{
                   display: "flex",
                   justifyContent: "space-between",
-                  color: "#166534",
+                  color: "var(--status-success)",
                   marginBottom: "6px"
                 }}
               >
-                <span>Diagnostic Fee Credit (Waived):</span>
+                <span>Diagnostic Fee Credit (Waived upon Repair):</span>
                 <strong>-₹{receipt.inspectionFeeCredit}</strong>
               </div>
             )}
@@ -328,20 +423,20 @@ export function DigitalReceiptModal({
               style={{
                 display: "flex",
                 justifyContent: "space-between",
-                borderTop: "1px solid #E2E8F0",
+                borderTop: "1px solid var(--border-subtle)",
                 paddingTop: "6px",
                 marginBottom: "6px",
-                fontWeight: "bold"
+                fontWeight: 700
               }}
             >
-              <span>Net Service Total:</span>
-              <span>₹{receipt.totalAmount}</span>
+              <span style={{ color: "var(--ink-900)" }}>Net Service Total Payable:</span>
+              <span style={{ color: "var(--ink-900)", fontSize: "14px" }}>₹{receipt.totalAmount}</span>
             </div>
             <div
               style={{
                 display: "flex",
                 justifyContent: "space-between",
-                color: "#166534",
+                color: "var(--status-success)",
                 marginBottom: "6px"
               }}
             >
@@ -353,17 +448,17 @@ export function DigitalReceiptModal({
                 style={{
                   display: "flex",
                   justifyContent: "space-between",
-                  color: "#0369A1",
+                  color: "var(--brand-blue)",
                   fontSize: "12px",
                   marginBottom: "6px",
-                  background: "#E0F2FE",
-                  padding: "4px 8px",
-                  borderRadius: "4px"
+                  background: "var(--brand-blue-subtle)",
+                  padding: "6px 10px",
+                  borderRadius: "var(--radius-xs)"
                 }}
               >
-                <span>Technician Company Handover:</span>
-                <span>
-                  Pending Admin Verification (₹{receipt.pendingHandover ?? receipt.amountPaid})
+                <span>Technician Company Handover Status:</span>
+                <span style={{ fontWeight: 600 }}>
+                  Pending Handover (₹{receipt.pendingHandover ?? receipt.amountPaid})
                 </span>
               </div>
             )}
@@ -371,10 +466,10 @@ export function DigitalReceiptModal({
               style={{
                 display: "flex",
                 justifyContent: "space-between",
-                color: receipt.balanceDue > 0 ? "#DC2626" : "#166534",
-                fontWeight: "bold",
+                color: receipt.balanceDue > 0 ? "var(--status-danger)" : "var(--status-success)",
+                fontWeight: 700,
                 fontSize: "14px",
-                borderTop: "1px dashed #CBD5E1",
+                borderTop: "1px dashed var(--border-default)",
                 paddingTop: "6px"
               }}
             >
@@ -386,25 +481,29 @@ export function DigitalReceiptModal({
           <div
             style={{
               fontSize: "11px",
-              color: "var(--color-text-secondary)",
-              lineHeight: "1.4",
-              marginBottom: "16px"
+              color: "var(--ink-500)",
+              lineHeight: "1.45",
+              marginBottom: "16px",
+              borderTop: "1px solid var(--border-subtle)",
+              paddingTop: "10px"
             }}
           >
-            <p style={{ margin: "2px 0" }}>
-              Fixmate · Hyderabad, Telangana
+            <p style={{ margin: "2px 0", fontWeight: 600, color: "var(--ink-700)" }}>
+              {receipt.companyName || "Fixmate Demonstration Environment (Synthetic Preview)"}
             </p>
             <p style={{ margin: "2px 0" }}>
-              * Receipts accurately state verification status. UTR submissions remain pending until
-              bank reconciliation.
+              {receipt.companyAddress || "Fixmate Interactive Simulation Instance · Not a Legal Invoice · No Tax / GST Applicable"}
+            </p>
+            <p style={{ margin: "2px 0", color: "var(--ink-400)" }}>
+              * Demonstration receipt for workflow preview only. Live operational receipts reflect verified bank settlements and cash handovers.
             </p>
           </div>
 
           <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end" }}>
-            <Button variant="secondary" onClick={() => window.print()}>
-              🖨️ Print Receipt
+            <Button variant="secondary" size="sm" onClick={() => window.print()} icon={<Printer size={14} />}>
+              Print Receipt
             </Button>
-            <Button variant="primary" onClick={onClose}>
+            <Button variant="primary" size="sm" onClick={onClose}>
               Close
             </Button>
           </div>

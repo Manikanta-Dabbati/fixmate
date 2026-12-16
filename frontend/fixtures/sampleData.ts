@@ -1,4 +1,127 @@
-import { Board } from "@/types";
+import { Board, DigitalReceiptData, ReconData } from "@/types";
+
+export const DEMO_BOOKING_7821 = {
+  id: "fm-demo-7821",
+  service: "Puncture assistance",
+  customerName: "Arjun Reddy",
+  technicianName: "Ramesh Kumar (Assigned Field Technician)",
+  technicianShortName: "Ramesh Kumar",
+  address: "Cyber Towers Junction, Hitec City, Hyderabad 500081",
+  issue: "Flat rear tubeless tyre puncture near Cyber Towers flyover ramp, Hitec City",
+  lat: 17.4504,
+  lon: 78.3808,
+  tyre: "Tubeless",
+  diagnosticFee: 149,
+  repairFee: 301,
+  grossAmount: 450,
+  diagnosticCredit: 149,
+  netAmount: 301,
+  amountPaid: 301,
+  customerBalance: 0,
+  pendingHandover: 301,
+  paymentMethod: "CASH",
+  paymentStatus: "COLLECTED_BY_TECHNICIAN" as const,
+  companyHandoverStatus: "PENDING_HANDOVER" as const,
+  paymentRef: "CASH-REC-7821",
+  receiptNumber: "FMX-DEMO-2026-001",
+  recordedAt: "2026-11-21T18:45:00Z"
+};
+
+export const syntheticDemoReceipt: DigitalReceiptData = {
+  receiptNumber: DEMO_BOOKING_7821.receiptNumber,
+  bookingId: DEMO_BOOKING_7821.id,
+  date: DEMO_BOOKING_7821.recordedAt,
+  customerName: DEMO_BOOKING_7821.customerName,
+  technicianName: DEMO_BOOKING_7821.technicianName,
+  service: DEMO_BOOKING_7821.service,
+  address: DEMO_BOOKING_7821.address,
+  items: [
+    {
+      description: "On-site Roadside Diagnostic Inspection",
+      itemType: "DIAGNOSTIC",
+      quantity: 1,
+      unitPrice: DEMO_BOOKING_7821.diagnosticFee,
+      totalPrice: DEMO_BOOKING_7821.diagnosticFee
+    },
+    {
+      description: "Tubeless Radial Tyre Puncture Repair & Valve Seal",
+      itemType: "LABOR_AND_PARTS",
+      quantity: 1,
+      unitPrice: DEMO_BOOKING_7821.repairFee,
+      totalPrice: DEMO_BOOKING_7821.repairFee
+    }
+  ],
+  grossAmount: DEMO_BOOKING_7821.grossAmount,
+  inspectionFeeCredit: DEMO_BOOKING_7821.diagnosticCredit,
+  totalAmount: DEMO_BOOKING_7821.netAmount,
+  amountPaid: DEMO_BOOKING_7821.amountPaid,
+  customerPaid: DEMO_BOOKING_7821.amountPaid,
+  pendingHandover: DEMO_BOOKING_7821.pendingHandover,
+  balanceDue: DEMO_BOOKING_7821.customerBalance,
+  paymentStatus: DEMO_BOOKING_7821.paymentStatus,
+  companyHandoverStatus: DEMO_BOOKING_7821.companyHandoverStatus,
+  paymentMethod: DEMO_BOOKING_7821.paymentMethod,
+  paymentRef: DEMO_BOOKING_7821.paymentRef,
+  companyName: "Fixmate Demonstration Environment (Synthetic Preview)",
+  companyAddress: "Fixmate Interactive Simulation Instance · Not a Legal Invoice · No Tax / GST Applicable"
+};
+
+export const syntheticReconData: ReconData = {
+  summary: {
+    totalCollected: 10651,
+    cashCollected: 2101,
+    upiCollected: 8550,
+    pendingCashHandover: DEMO_BOOKING_7821.pendingHandover, // 301
+    pendingUpiVerification: 950,
+    rejectedPaymentsCount: 0
+  },
+  payments: [
+    {
+      id: 101,
+      booking: DEMO_BOOKING_7821.id,
+      amount: DEMO_BOOKING_7821.amountPaid, // 301
+      method: DEMO_BOOKING_7821.paymentMethod,
+      payment_type: "SETTLEMENT",
+      status: DEMO_BOOKING_7821.paymentStatus,
+      transaction_ref: DEMO_BOOKING_7821.paymentRef,
+      notes: "Cash collected on site (₹301); customer balance is ₹0, technician handover pending",
+      recorded_at: DEMO_BOOKING_7821.recordedAt,
+      collected_by_name: DEMO_BOOKING_7821.technicianShortName,
+      service: DEMO_BOOKING_7821.service,
+      customer_name: DEMO_BOOKING_7821.customerName
+    },
+    {
+      id: 102,
+      booking: "fm-upi-9920",
+      amount: 950,
+      method: "UPI",
+      payment_type: "SETTLEMENT",
+      status: "PENDING_VERIFICATION",
+      transaction_ref: "UPI-UTR-98234112",
+      notes: "Customer self-reported UTR; awaiting bank statement verification",
+      recorded_at: "2026-11-21T17:15:00Z",
+      collected_by_name: "Kiran Goud",
+      service: "Vehicle repair",
+      customer_name: "Sneha Rao"
+    },
+    {
+      id: 103,
+      booking: "fm-set-5510",
+      amount: 1800,
+      method: "CASH",
+      payment_type: "SETTLEMENT",
+      status: "VERIFIED",
+      transaction_ref: "CASH-DEP-4491",
+      notes: "Physically deposited at Hyderabad operations center",
+      recorded_at: "2026-11-21T14:00:00Z",
+      verified_at: "2026-11-21T15:30:00Z",
+      collected_by_name: "Suresh Varma",
+      verified_by_name: "Deepa Nair (Operations)",
+      service: "AC repair",
+      customer_name: "Vikram Malhotra"
+    }
+  ]
+};
 
 export const sampleCustomerBoard: Board = {
   user: {
@@ -61,7 +184,7 @@ export const sampleCustomerBoard: Board = {
       lon: 78.4312,
       technician_name: "Suresh Varma",
       quote: 850,
-      quote_note: "Capacitor replacement and comprehensive coil pressure testing. 90-day warranty.",
+      quote_note: "Capacitor replacement and comprehensive coil pressure testing.",
       rating: null,
       preferred: new Date(Date.now() + 1000 * 60 * 60 * 24).toISOString(),
       price: null,
@@ -166,24 +289,27 @@ export const sampleTechnicianBoard: Board = {
       inspection_fee_waived: true
     },
     {
-      id: "fm-wash-3321",
-      service: "Washing machine repair",
+      id: DEMO_BOOKING_7821.id,
+      service: DEMO_BOOKING_7821.service,
       state: "COMPLETED",
-      issue: "Front-load drainage pump blockage",
-      address: "Plot 89, Gachibowli, Hyderabad",
-      lat: 17.4401,
-      lon: 78.3489,
-      technician_name: "Ramesh Kumar",
-      quote: 650,
-      quote_note: "Pump filter clearance and drain hose reseal",
+      issue: DEMO_BOOKING_7821.issue,
+      address: DEMO_BOOKING_7821.address,
+      lat: DEMO_BOOKING_7821.lat,
+      lon: DEMO_BOOKING_7821.lon,
+      technician_name: DEMO_BOOKING_7821.technicianShortName,
+      quote: DEMO_BOOKING_7821.netAmount,
+      quote_note: "Tubeless radial tyre puncture repair with valve seal",
       rating: 5,
       preferred: null,
-      price: null,
-      tube_price: null,
-      tyre: "Unknown",
-      has_photo: false,
-      paid: false,
-      payment_method: "CASH" // Pending handover
+      price: DEMO_BOOKING_7821.grossAmount,
+      tube_price: DEMO_BOOKING_7821.grossAmount,
+      tyre: DEMO_BOOKING_7821.tyre,
+      has_photo: true,
+      paid: false, // Backend accounting semantics: unverified by admin until physical cash handover
+      payment_method: DEMO_BOOKING_7821.paymentMethod, // CASH
+      payment_status: DEMO_BOOKING_7821.paymentStatus, // COLLECTED_BY_TECHNICIAN
+      company_handover_status: DEMO_BOOKING_7821.companyHandoverStatus, // PENDING_HANDOVER
+      amount_collected: DEMO_BOOKING_7821.amountPaid // Actual confirmed cash collected: ₹301
     }
   ]
 };
@@ -206,7 +332,7 @@ export const sampleAdminBoard: Board = {
   online: true,
   escalationsCount: 1,
   delaysCount: 1,
-  unverifiedPaymentsCount: 2,
+  unverifiedPaymentsCount: 1,
   companyUpiVerified: false,
   inspectionFeeApproved: true,
   inspectionFees: {

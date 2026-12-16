@@ -5,6 +5,7 @@ import { Job } from "@/types";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { DigitalReceiptModal } from "./DigitalReceiptModal";
+import { Receipt } from "lucide-react";
 
 interface BookingHistoryProps {
   jobs: Job[];
@@ -26,34 +27,40 @@ export function BookingHistory({ jobs, apiPrefix = "/api/v1/work" }: BookingHist
   );
 
   return (
-    <div style={{ marginTop: "24px" }}>
+    <div style={{ marginTop: "32px" }}>
       <div
         style={{
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
           flexWrap: "wrap",
-          gap: "10px",
-          marginBottom: "14px"
+          gap: "12px",
+          marginBottom: "16px"
         }}
       >
-        <h3 style={{ margin: 0, fontSize: "16px", color: "var(--color-primary-navy)" }}>
-          Booking History & Invoices
-        </h3>
+        <div>
+          <span style={{ fontSize: "11.5px", fontWeight: 700, textTransform: "uppercase", color: "var(--brand-blue)", letterSpacing: "0.04em" }}>
+            Activity Record
+          </span>
+          <h3 style={{ margin: "2px 0 0", fontSize: "18px", fontWeight: 700, color: "var(--ink-900)" }}>
+            Booking History & Invoices
+          </h3>
+        </div>
 
-        <div style={{ display: "flex", gap: "6px" }}>
+        <div style={{ display: "flex", gap: "8px" }}>
           <button
             type="button"
             onClick={() => setFilter("ALL")}
             style={{
-              padding: "4px 10px",
-              borderRadius: "6px",
-              border: "1px solid var(--color-border)",
-              background: filter === "ALL" ? "var(--color-primary-navy)" : "white",
-              color: filter === "ALL" ? "white" : "var(--color-text)",
-              fontSize: "12px",
-              fontWeight: 500,
-              cursor: "pointer"
+              padding: "6px 12px",
+              borderRadius: "var(--radius-pill)",
+              border: "1px solid var(--border-subtle)",
+              background: filter === "ALL" ? "var(--ink-900)" : "#FFFFFF",
+              color: filter === "ALL" ? "#FFFFFF" : "var(--ink-700)",
+              fontSize: "12.5px",
+              fontWeight: 600,
+              cursor: "pointer",
+              transition: "all 0.15s ease"
             }}
           >
             All Past ({jobs.filter(j => ["COMPLETED", "CANCELLED", "UNAVAILABLE"].includes(j.state)).length})
@@ -62,14 +69,15 @@ export function BookingHistory({ jobs, apiPrefix = "/api/v1/work" }: BookingHist
             type="button"
             onClick={() => setFilter("COMPLETED")}
             style={{
-              padding: "4px 10px",
-              borderRadius: "6px",
-              border: "1px solid var(--color-border)",
-              background: filter === "COMPLETED" ? "var(--color-primary-navy)" : "white",
-              color: filter === "COMPLETED" ? "white" : "var(--color-text)",
-              fontSize: "12px",
-              fontWeight: 500,
-              cursor: "pointer"
+              padding: "6px 12px",
+              borderRadius: "var(--radius-pill)",
+              border: "1px solid var(--border-subtle)",
+              background: filter === "COMPLETED" ? "var(--ink-900)" : "#FFFFFF",
+              color: filter === "COMPLETED" ? "#FFFFFF" : "var(--ink-700)",
+              fontSize: "12.5px",
+              fontWeight: 600,
+              cursor: "pointer",
+              transition: "all 0.15s ease"
             }}
           >
             Completed
@@ -78,14 +86,15 @@ export function BookingHistory({ jobs, apiPrefix = "/api/v1/work" }: BookingHist
             type="button"
             onClick={() => setFilter("CANCELLED")}
             style={{
-              padding: "4px 10px",
-              borderRadius: "6px",
-              border: "1px solid var(--color-border)",
-              background: filter === "CANCELLED" ? "var(--color-primary-navy)" : "white",
-              color: filter === "CANCELLED" ? "white" : "var(--color-text)",
-              fontSize: "12px",
-              fontWeight: 500,
-              cursor: "pointer"
+              padding: "6px 12px",
+              borderRadius: "var(--radius-pill)",
+              border: "1px solid var(--border-subtle)",
+              background: filter === "CANCELLED" ? "var(--ink-900)" : "#FFFFFF",
+              color: filter === "CANCELLED" ? "#FFFFFF" : "var(--ink-700)",
+              fontSize: "12.5px",
+              fontWeight: 600,
+              cursor: "pointer",
+              transition: "all 0.15s ease"
             }}
           >
             Cancelled
@@ -96,19 +105,19 @@ export function BookingHistory({ jobs, apiPrefix = "/api/v1/work" }: BookingHist
       {pastJobs.length === 0 ? (
         <div
           style={{
-            background: "var(--color-surface)",
-            border: "1px solid var(--color-border)",
-            borderRadius: "8px",
-            padding: "24px",
+            background: "var(--bg-subtle)",
+            border: "1px solid var(--border-subtle)",
+            borderRadius: "var(--radius-md)",
+            padding: "32px 20px",
             textAlign: "center",
-            color: "var(--color-text-secondary)",
-            fontSize: "13px"
+            color: "var(--ink-500)",
+            fontSize: "13.5px"
           }}
         >
-          No past bookings in this category.
+          No past booking records in this category.
         </div>
       ) : (
-        <div style={{ display: "grid", gap: "10px" }}>
+        <div style={{ display: "grid", gap: "12px" }}>
           {pastJobs.map(j => {
             const finalAmount =
               j.quote ??
@@ -120,20 +129,21 @@ export function BookingHistory({ jobs, apiPrefix = "/api/v1/work" }: BookingHist
               <div
                 key={j.id}
                 style={{
-                  background: "#ffffff",
-                  border: "1px solid var(--color-border)",
-                  borderRadius: "8px",
-                  padding: "14px",
+                  background: "var(--bg-card)",
+                  border: "1px solid var(--border-subtle)",
+                  borderRadius: "var(--radius-md)",
+                  padding: "16px 20px",
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "center",
                   flexWrap: "wrap",
-                  gap: "10px"
+                  gap: "14px",
+                  boxShadow: "var(--shadow-xs)"
                 }}
               >
                 <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                    <strong style={{ fontSize: "14px", color: "var(--color-primary-navy)" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
+                    <strong style={{ fontSize: "15px", color: "var(--ink-900)" }}>
                       {j.service}
                     </strong>
                     <Badge
@@ -148,22 +158,24 @@ export function BookingHistory({ jobs, apiPrefix = "/api/v1/work" }: BookingHist
                       {j.state}
                     </Badge>
                   </div>
-                  <div style={{ fontSize: "12px", color: "var(--color-text-secondary)", marginTop: "4px" }}>
-                    {j.address} · Technician: {j.technician_name || "Unassigned"}
+                  <div style={{ fontSize: "12.5px", color: "var(--ink-600)" }}>
+                    {j.address} · Specialist: {j.technician_name || "Unassigned"}
                   </div>
                   {j.cancel_reason && (
-                    <div style={{ fontSize: "11px", color: "#DC2626", marginTop: "2px" }}>
+                    <div style={{ fontSize: "12px", color: "var(--status-danger)", marginTop: "2px" }}>
                       Reason: {j.cancel_reason}
                     </div>
                   )}
                 </div>
 
-                <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
                   {j.state === "COMPLETED" && (
                     <div style={{ textAlign: "right" }}>
-                      <div style={{ fontSize: "14px", fontWeight: "bold" }}>₹{finalAmount}</div>
-                      <small style={{ color: j.paid ? "#166534" : "#92400E" }}>
-                        {j.paid ? "Paid" : "Payment Pending"}
+                      <div style={{ fontSize: "15px", fontWeight: 800, color: "var(--ink-900)" }}>
+                        ₹{finalAmount}
+                      </div>
+                      <small style={{ color: j.paid ? "var(--status-success)" : "var(--status-warning)", fontWeight: 600 }}>
+                        {j.paid ? "Settled Paid" : "Payment Pending"}
                       </small>
                     </div>
                   )}
@@ -173,8 +185,9 @@ export function BookingHistory({ jobs, apiPrefix = "/api/v1/work" }: BookingHist
                       variant="outline"
                       size="sm"
                       onClick={() => setSelectedReceiptJobId(j.id)}
+                      icon={<Receipt size={14} />}
                     >
-                      🧾 Receipt
+                      Receipt
                     </Button>
                   )}
                 </div>
